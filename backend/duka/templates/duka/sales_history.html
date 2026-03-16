@@ -1,0 +1,47 @@
+{% extends "duka/base.html" %}
+
+{% block title %}Sales • MYDUKA{% endblock %}
+
+{% block content %}
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h4 mb-0">Sales history</h1>
+    <a href="{% url 'pos' %}" class="btn btn-sm btn-primary">Go to POS</a>
+  </div>
+
+  {% if sales %}
+    <div class="table-responsive">
+      <table class="table table-sm align-middle">
+        <thead>
+          <tr>
+            <th>Receipt</th>
+            <th>Cashier</th>
+            <th>Payment</th>
+            <th class="text-end">Total (KES)</th>
+            <th>When</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for sale in sales %}
+            <tr>
+              <td>{{ sale.receipt_number }}</td>
+              <td>{{ sale.cashier.username }}</td>
+              <td>{{ sale.payment_method|title }}</td>
+              <td class="text-end">{{ sale.total_amount }}</td>
+              <td>{{ sale.created_at|date:"Y-m-d H:i" }}</td>
+              <td class="text-end">
+                <a href="{% url 'sale_detail' sale.id %}" class="btn btn-sm btn-outline-secondary">
+                  View
+                </a>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="text-muted">No sales yet.</p>
+  {% endif %}
+{% endblock %}
+
+

@@ -1,0 +1,62 @@
+{% extends "duka/base.html" %}
+
+{% block title %}Receipt {{ sale.receipt_number }} • MYDUKA{% endblock %}
+
+{% block content %}
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+      <h1 class="h5 mb-1">Receipt {{ sale.receipt_number }}</h1>
+      <div class="text-muted small">
+        Cashier: {{ sale.cashier.username }} • {{ sale.created_at|date:"Y-m-d H:i" }}
+      </div>
+    </div>
+    <div class="d-flex gap-2">
+      <a href="{% url 'sales_history' %}" class="btn btn-sm btn-outline-secondary">Back to sales</a>
+      <button class="btn btn-sm btn-outline-primary" onclick="window.print()">Print</button>
+    </div>
+  </div>
+
+  <div class="card shadow-sm">
+    <div class="card-body">
+      <div class="table-responsive mb-3">
+        <table class="table table-sm align-middle">
+          <thead>
+            <tr>
+              <th>Item</th>
+              <th>Barcode</th>
+              <th class="text-end">Qty</th>
+              <th class="text-end">Price</th>
+              <th class="text-end">Subtotal</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for item in items %}
+              <tr>
+                <td>{{ item.product.name }}</td>
+                <td>{{ item.product.barcode }}</td>
+                <td class="text-end">{{ item.quantity }}</td>
+                <td class="text-end">{{ item.unit_price }}</td>
+                <td class="text-end">{{ item.subtotal }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      <div class="row">
+        <div class="col-md-6">
+          <div class="small text-muted">
+            Payment: {{ sale.payment_method|title }}<br />
+            Paid: KES {{ sale.amount_paid }}<br />
+            Change: KES {{ sale.change_given }}
+          </div>
+        </div>
+        <div class="col-md-6 text-end">
+          <div class="h5 mb-0">Total: KES {{ sale.total_amount }}</div>
+        </div>
+      </div>
+    </div>
+  </div>
+{% endblock %}
+
+

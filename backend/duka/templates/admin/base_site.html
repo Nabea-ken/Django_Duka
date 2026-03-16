@@ -1,0 +1,54 @@
+{% extends "admin/base.html" %}
+
+{# 
+  Custom admin base for MYDUKA.
+
+  NOTE (learning):
+  - Putting this file at templates/admin/base_site.html overrides the default
+    Django admin chrome (title bar, header, extra CSS/JS).
+  - We keep most of the default styles and just add light branding + helpers.
+ #}
+
+{% block title %}MYDUKA Admin{% endblock %}
+
+{% block branding %}
+  <h1 id="site-name">
+    <a href="{% url 'admin:index' %}">MYDUKA • Admin</a>
+  </h1>
+{% endblock %}
+
+{% block extrahead %}
+  {{ block.super }}
+  <style>
+    /* Make the change-password link on user pages very obvious */
+    a[href$="/password/"] {
+      display: inline-block;
+      margin-top: 6px;
+      padding: 3px 10px;
+      border-radius: 4px;
+      background-color: #2e7d32;
+      color: #fff !important;
+      font-weight: 500;
+      text-decoration: none;
+    }
+
+    a[href$="/password/"]:hover {
+      background-color: #255f28;
+    }
+
+    /* Slight brand accent on the admin header */
+    #header {
+      background: #1b1b1b;
+    }
+
+    #header #site-name a {
+      color: #4caf50;
+    }
+
+    #header #site-name a:hover {
+      color: #81c784;
+    }
+  </style>
+{% endblock %}
+
+

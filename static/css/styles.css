@@ -1,0 +1,140 @@
+:root {
+  --bg-color: #f8f9fa;
+  --text-color: #1b1b1b;
+  --nav-bg: #ffffff;
+}
+
+/* Navbar container */
+.navbar {
+  font-family: "Segoe UI", sans-serif;
+  padding: 0.8rem 1.2rem;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+  display: flex;
+}
+.navbar .navbar-brand {
+  font-weight: 700;
+  font-size: 1.4rem;
+  color: #2e7d32;
+  margin-right: 3rem;
+  transition: all 0.2s ease-in-out;
+}
+.navbar .navbar-brand:hover {
+  color: rgb(32.2807017544, 87.7192982456, 35.0877192982);
+}
+.navbar .nav-link {
+  margin-right: 0.8rem;
+  font-weight: 500;
+  color: #1b1b1b;
+  position: relative;
+  transition: all 0.2s ease-in-out;
+}
+.navbar .nav-link:hover {
+  color: #2e7d32;
+}
+.navbar .nav-link.active {
+  color: #2e7d32;
+  border-bottom: 2px solid #2e7d32;
+}
+.navbar .navbar-collapse {
+  justify-content: center;
+}
+.navbar .navbar-nav {
+  gap: 1.2rem;
+}
+.navbar .navbar-toggler {
+  border: none;
+}
+.navbar .navbar-toggler:focus {
+  box-shadow: none;
+}
+
+.hero-section {
+  background: linear-gradient(135deg, #f8f9fa 0%, rgb(174.9561403509, 225.5438596491, 177.5175438596) 100%);
+  padding: 5rem 0;
+}
+.hero-section h1 {
+  font-weight: 700;
+  line-height: 1.2;
+}
+.hero-section .text-highlight {
+  color: #2e7d32;
+}
+.hero-section p {
+  color: #555;
+}
+.hero-section .btn-duka {
+  background-color: #2e7d32;
+  color: white;
+  padding: 0.45rem 0.9rem;
+  border-radius: 6px;
+  font-weight: 500;
+  border: none;
+  transition: all 0.2s ease-in-out;
+}
+.hero-section .btn-duka:hover {
+  background-color: rgb(35.0245614035, 95.1754385965, 38.0701754386);
+}
+.hero-section .btn-duka {
+  padding: 0.8rem 1.5rem;
+  font-size: 1rem;
+  border-radius: 8px;
+}
+.hero-section .btn-outline-duka {
+  border: 1px solid #2e7d32;
+  color: #2e7d32;
+  padding: 0.8rem 1.5rem;
+  border-radius: 8px;
+  background: transparent;
+  transition: all 0.2s ease-in-out;
+}
+.hero-section .btn-outline-duka:hover {
+  background-color: #2e7d32;
+  color: white;
+}
+.hero-section .hero-img {
+  max-height: 450px;
+  border-radius: 16px;
+  box-shadow: 0 25px 50px rgba(0, 0, 0, 0.08);
+  transition: transform 0.4s ease;
+}
+.hero-section .hero-img:hover {
+  transform: translateY(-6px);
+}
+
+body {
+  font-family: "Segoe UI", sans-serif;
+  background-color: var(--bg-color);
+  color: var(--text-color);
+  margin: 0;
+  padding: 0;
+}
+
+.how-section {
+  background: #f8f9fa;
+}
+.how-section .step-card {
+  padding: 2rem;
+}
+.how-section .step-number {
+  width: 60px;
+  height: 60px;
+  background: #2e7d32;
+  color: white;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: bold;
+  font-size: 1.2rem;
+  margin: 0 auto;
+}
+
+.cta-section {
+  background: #2e7d32;
+  color: white;
+}
+.cta-section .btn-light {
+  font-weight: 600;
+}
+
+/*# sourceMappingURL=styles.css.map */

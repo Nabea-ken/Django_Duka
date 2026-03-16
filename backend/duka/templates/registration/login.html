@@ -1,0 +1,67 @@
+{% extends "duka/base.html" %}
+
+{% block title %}Login • MYDUKA{% endblock %}
+
+{% block content %}
+  <div class="hero-section py-5">
+    <div class="container d-flex justify-content-center align-items-center" style="min-height: 60vh;">
+      <div class="card shadow-sm" style="max-width: 420px; width: 100%;">
+        <div class="card-body p-4">
+          <h1 class="h4 mb-2 text-center">Login to your Duka</h1>
+          <p class="text-muted small text-center mb-4">
+            Use the <strong>username</strong> from Admin (not email). Your role controls what you can see.
+          </p>
+
+          {% if form.errors %}
+            <div class="alert alert-danger py-2 small">
+              Please enter a correct username and password. Note that both fields may be case-sensitive.
+            </div>
+          {% endif %}
+
+          <form method="post" novalidate>
+            {% csrf_token %}
+
+            <div class="mb-3">
+              <label class="form-label">Username</label>
+              {{ form.username }}
+            </div>
+
+            <div class="mb-3">
+              <label class="form-label">Password</label>
+              <div class="input-group">
+                {{ form.password }}
+                <button
+                  class="btn btn-outline-secondary"
+                  type="button"
+                  id="togglePassword"
+                >
+                  Show
+                </button>
+              </div>
+            </div>
+
+            <button class="btn btn-success w-100" type="submit">Login</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+{% endblock %}
+
+{% block scripts %}
+  {{ block.super }}
+  <script>
+    document.addEventListener("DOMContentLoaded", function () {
+      const pwdInput = document.getElementById("id_password");
+      const toggleBtn = document.getElementById("togglePassword");
+      if (!pwdInput || !toggleBtn) return;
+
+      toggleBtn.addEventListener("click", function () {
+        const isHidden = pwdInput.type === "password";
+        pwdInput.type = isHidden ? "text" : "password";
+        toggleBtn.textContent = isHidden ? "Hide" : "Show";
+      });
+    });
+  </script>
+{% endblock %}
+

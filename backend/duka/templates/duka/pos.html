@@ -1,0 +1,136 @@
+{% extends "duka/base.html" %}
+{% load static %}
+
+{% block title %}POS • MYDUKA{% endblock %}
+
+{% block head %}
+  <!-- html5-qrcode (camera barcode/QR scanning) -->
+  <script src="https://unpkg.com/html5-qrcode"></script>
+{% endblock %}
+
+{% block content %}
+  <div class="row g-3">
+    <div class="col-lg-7">
+      <div class="card shadow-sm">
+        <div class="card-body">
+          <div class="d-flex align-items-center justify-content-between mb-2">
+            <h2 class="h5 mb-0">Checkout</h2>
+            <div class="d-flex gap-2">
+              <button id="startCameraScanBtn" class="btn btn-sm btn-outline-primary" type="button">
+                Start Camera Scan
+              </button>
+              <button id="stopCameraScanBtn" class="btn btn-sm btn-outline-secondary d-none" type="button">
+                Stop Camera
+              </button>
+            </div>
+          </div>
+
+          <div class="alert alert-info py-2">
+            <div class="small">
+              <strong>USB scanner:</strong> click the barcode box then scan. Most scanners type digits then press Enter.
+            </div>
+            <div class="small">
+              <strong>Camera:</strong> click “Start Camera Scan” (allow camera permissions) and scan the barcode.
+            </div>
+          </div>
+
+          <label class="form-label">Barcode input (USB scanner)</label>
+          <input
+            id="barcodeInput"
+            class="form-control form-control-lg"
+            placeholder="Scan barcode..."
+            autocomplete="off"
+            inputmode="numeric"
+          />
+
+          <div class="mt-3 table-responsive">
+            <table class="table table-sm align-middle">
+              <thead>
+                <tr>
+                  <th>Item</th>
+                  <th class="text-end">Price</th>
+                  <th class="text-end" style="width: 120px;">Qty</th>
+                  <th class="text-end">Subtotal</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="cartBody">
+                <tr>
+                  <td colspan="5" class="text-muted">No items yet. Scan a barcode to add products.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="d-flex justify-content-end">
+            <div class="text-end">
+              <div class="h5 mb-0">Total: KES <span id="cartTotal">0.00</span></div>
+              <div class="text-muted small">Tax/discounts coming later</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-5">
+      <div class="card shadow-sm mb-3">
+        <div class="card-body">
+          <h3 class="h6">Camera Scanner</h3>
+          <div id="cameraScanner" class="border rounded p-2 bg-white" style="min-height: 240px;">
+            <div class="text-muted small">Camera preview will appear here.</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card shadow-sm">
+        <div class="card-body">
+          <h3 class="h6">Payment</h3>
+          <div class="mb-2">
+            <label class="form-label small mb-1">Payment method</label>
+            <select id="paymentMethod" class="form-select form-select-sm">
+              <option value="cash">Cash</option>
+              <option value="mpesa">M-Pesa</option>
+              <option value="card">Card</option>
+            </select>
+          </div>
+          <div class="mb-2">
+            <label class="form-label small mb-1">Amount paid (KES)</label>
+            <input id="amountPaid" type="number" min="0" step="0.01" class="form-control form-control-sm" />
+          </div>
+          <div class="mb-2">
+            <div class="small">Change: KES <span id="changePreview">0.00</span></div>
+          </div>
+          <button id="completeSaleBtn" class="btn btn-success w-100 mt-2" type="button">
+            Complete Sale
+          </button>
+          <div id="checkoutError" class="text-danger small mt-2 d-none"></div>
+        </div>
+      </div>
+
+      <div class="card shadow-sm mt-3 d-none" id="receiptCard">
+        <div class="card-body">
+          <h3 class="h6">Last receipt</h3>
+          <div class="small">
+            <div>Receipt: <span id="receiptNumber"></span></div>
+            <div>Total: KES <span id="receiptTotal"></span></div>
+            <div>Paid: KES <span id="receiptPaid"></span></div>
+            <div>Change: KES <span id="receiptChange"></span></div>
+            <div>Method: <span id="receiptMethod"></span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+{% endblock %}
+
+{% block scripts %}
+  <script>
+    window.MYDUKA = {
+      productLookupUrl: "{% url 'api_product_lookup' %}",
+      checkoutUrl: "{% url 'api_pos_checkout' %}"
+    };
+  </script>
+  <script src="{% static 'duka/pos.js' %}"></script>
+{% endblock %}
+
+
