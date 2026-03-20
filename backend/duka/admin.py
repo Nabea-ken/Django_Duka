@@ -1,5 +1,7 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as DjangoUserAdmin
+from django.contrib.auth.models import Permission
+from django.utils.html import format_html, format_html_join
 
 from . import models
 
@@ -21,11 +23,67 @@ class UserAdmin(DjangoUserAdmin):
     list_display = ("username", "email", "role", "is_active", "is_staff")
     search_fields = ("username", "email")
     list_filter = ("role", "is_active", "is_staff")
+    readonly_fields = ("effective_permissions_preview",)
 
     # Add "role" into the existing fieldsets so it shows up in the form.
     fieldsets = DjangoUserAdmin.fieldsets + (
         ("Role", {"fields": ("role",)}),
+        (
+            "Effective access preview",
+            {
+                "fields": ("effective_permissions_preview",),
+                "description": "Shows access inherited from groups vs direct user permissions.",
+            },
+        ),
     )
+
+    def effective_permissions_preview(self, obj):
+        if not obj:
+            return "Save user first to see effective permissions."
+
+        group_names = list(obj.groups.order_by("name").values_list("name", flat=True))
+        direct_perms = obj.user_permissions.order_by("content_type__app_label", "codename")
+        group_perm_ids = obj.groups.values_list("permissions__id", flat=True)
+        inherited_perms = (
+            Permission.objects.filter(id__in=group_perm_ids)
+            .exclude(id__in=direct_perms.values_list("id", flat=True))
+            .order_by("content_type__app_label", "codename")
+        )
+        effective_total = direct_perms.count() + inherited_perms.count()
+
+        direct_html = (
+            format_html_join(
+                "",
+                "<li><code>{}</code></li>",
+                ((f"{p.content_type.app_label}.{p.codename}",) for p in direct_perms),
+            )
+            if direct_perms.exists()
+            else format_html("<li><em>None</em></li>")
+        )
+
+        inherited_html = (
+            format_html_join(
+                "",
+                "<li><code>{}</code> <span style='color:#2e7d32;'>(from group)</span></li>",
+                ((f"{p.content_type.app_label}.{p.codename}",) for p in inherited_perms),
+            )
+            if inherited_perms.exists()
+            else format_html("<li><em>None</em></li>")
+        )
+
+        return format_html(
+            "<div>"
+            "<p><strong>Groups</strong>: {}<br><strong>Effective total permissions</strong>: {}</p>"
+            "<p><strong>Direct user permissions</strong></p><ul>{}</ul>"
+            "<p><strong>Inherited from groups</strong></p><ul>{}</ul>"
+            "</div>",
+            ", ".join(group_names) if group_names else "None",
+            effective_total,
+            direct_html,
+            inherited_html,
+        )
+
+    effective_permissions_preview.short_description = "Effective permissions"
 
 
 @admin.register(models.Category)
