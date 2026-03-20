@@ -28,15 +28,19 @@
               <a class="nav-link" href="/">Home</a>
             </li>
             {% if user.is_authenticated %}
-              <li class="nav-item">
-                <a class="nav-link" href="{% url 'pos' %}">POS</a>
-              </li>
-              <li class="nav-item">
-                <a class="nav-link" href="{% url 'sales_history' %}">Sales</a>
-              </li>
-              <li class="nav-item">
-                <a class="nav-link" href="{% url 'dashboard' %}">Dashboard</a>
-              </li>
+              {% if user.role == "admin" or user.role == "cashier" %}
+                <li class="nav-item">
+                  <a class="nav-link" href="{% url 'pos' %}">POS</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="{% url 'sales_history' %}">Sales</a>
+                </li>
+              {% endif %}
+              {% if user.role == "admin" %}
+                <li class="nav-item">
+                  <a class="nav-link" href="{% url 'dashboard' %}">Dashboard</a>
+                </li>
+              {% endif %}
               <li class="nav-item">
                 <a class="btn btn-sm btn-outline-danger ms-lg-2" href="{% url 'duka_logout' %}">Logout</a>
               </li>

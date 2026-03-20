@@ -40,6 +40,7 @@ From `backend`:
 ```powershell
 cd backend
 python manage.py migrate
+python manage.py sync_role_groups
 python manage.py createsuperuser
 ```
 
@@ -51,9 +52,11 @@ python manage.py createsuperuser
    - Ensure owner user has `is_staff=True`
    - Set role to `admin`
    - Keep `is_active=True`
+   - Save once and confirm the user was auto-assigned to the `Owner` group
 4. Create cashier/stock users and assign roles:
    - `cashier`
    - `stock_manager`
+   - Save users and confirm groups auto-map to `Cashier` / `Stock Manager`
 
 ## 7) Seed business data
 

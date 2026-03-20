@@ -1,0 +1,32 @@
+{% extends "duka/base.html" %}
+
+{% block title %}Stock Access Setup • MYDUKA{% endblock %}
+
+{% block content %}
+  <div class="row justify-content-center">
+    <div class="col-lg-8">
+      <div class="card border-0 shadow-sm">
+        <div class="card-body p-4 p-md-5">
+          <h1 class="h4 mb-3">Stock manager access is almost ready</h1>
+          <p class="text-muted mb-4">
+            Your account role is set to <strong>stock manager</strong>, but it does not yet have
+            the Django admin permissions needed to manage stock entries.
+          </p>
+
+          <h2 class="h6">Ask an administrator to grant:</h2>
+          <ul class="mb-4">
+            <li><code>duka | stock entry | Can view stock entry</code></li>
+            <li><code>duka | stock entry | Can add stock entry</code></li>
+            <li><code>duka | stock entry | Can change stock entry</code></li>
+          </ul>
+
+          <div class="d-flex flex-wrap gap-2">
+            <a class="btn btn-success" href="{% url 'home' %}">Back to Home</a>
+            <a class="btn btn-outline-secondary" href="{% url 'sales_history' %}">View Sales</a>
+            <a class="btn btn-outline-danger" href="{% url 'duka_logout' %}">Logout</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+{% endblock %}

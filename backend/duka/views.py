@@ -8,8 +8,9 @@ NOTE (learning):
   - JSON views for API endpoints (barcode lookup)
 """
 
-from django.contrib.auth.decorators import login_required
 from django.contrib.auth import logout
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
@@ -34,7 +35,14 @@ def home(request):
         if role == models.User.ROLE_ADMIN:
             return redirect("dashboard")
         if role == models.User.ROLE_STOCK_MANAGER:
-            return redirect("/admin/duka/stockentry/")  # until we build stock pages
+            # Avoid redirecting to admin pages the user cannot access.
+            if request.user.is_staff and request.user.has_perm("duka.view_stockentry"):
+                return redirect("/admin/duka/stockentry/")  # until we build stock pages
+            messages.info(
+                request,
+                "Your account is set as stock manager, but admin stock permissions are missing.",
+            )
+            return redirect("stock_access_help")
         return redirect("pos")
 
     return render(request, "duka/home.html")
@@ -55,6 +63,7 @@ def pos(request):
 
 @require_GET
 @login_required
+@role_required(models.User.ROLE_ADMIN, models.User.ROLE_CASHIER)
 def api_product_lookup(request):
     """
     Lookup a product by barcode.
@@ -149,6 +158,7 @@ def dashboard(request):
 
 
 @login_required
+@role_required(models.User.ROLE_ADMIN, models.User.ROLE_CASHIER)
 def sales_history(request):
     """
     Simple sales history page.
@@ -164,6 +174,15 @@ def sales_history(request):
         qs = qs.filter(cashier=user)
 
     return render(request, "duka/sales_history.html", {"sales": qs})
+
+
+@login_required
+def stock_access_help(request):
+    """
+    Friendly page for stock managers when admin permissions are not yet granted.
+    """
+
+    return render(request, "duka/stock_access_help.html")
 
 
 @login_required
