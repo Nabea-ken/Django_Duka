@@ -1,33 +1,100 @@
-MyDuka shopping platform
+# Django Duka (MYDUKA)
 
-## Tech stack (legacy vs new)
+Point-of-sale and stock management app for small shops, built with Django.
 
-- **Legacy**: Flask | raw SQL | SCSS | Bootstrap
-- **New**: Django | PostgreSQL | Django ORM | Bootstrap | JS barcode scanner
+## Current state
 
-## Phases checklist
+The Django rewrite is active and usable for core flows:
 
-- [x] **Phase 1** – Set up new Django project and app (`backend/myduka`, `backend/duka`), connect to PostgreSQL
-- [x] **Phase 2** – Define core models: `User` (roles), `Category`, `Product` (with barcode), `StockEntry`, `Sale`, `SaleItem` and run migrations
-- [ ] **Phase 3** – Register models in Django Admin and configure nice admin views (search by barcode, filters, etc.)
-- [ ] **Phase 4** – Implement authentication & roles in views (admin, cashier, stock manager), basic navigation
-- [ ] **Phase 5** – Build POS (checkout) page with:
-  - [ ] USB scanner support (barcode input field)
-  - [ ] Camera scanner support (html5-qrcode)
-  - [ ] Cart management, totals, payment, receipt number generation
-- [ ] **Phase 6** – Product & stock management UI (web pages):
-  - [ ] CRUD for products (admin only)
-  - [ ] Stock receiving, low stock & expiry views (stock manager)
-- [ ] **Phase 7** – Dashboard & reports:
-  - [ ] Sales/profit charts
-  - [ ] Top products, payment breakdown, cashier performance
-- [ ] **Phase 8** – Polish & deployment prep (permissions audit, error pages, static files, env config)
+- Custom user model with roles: `admin`, `cashier`, `stock_manager`
+- Core models implemented and migrated:
+  - `Category`, `Product`, `StockEntry`, `Sale`, `SaleItem`
+- Django Admin configured for all core models (search/filter/list views)
+- Role-based navigation:
+  - Admin -> dashboard
+  - Cashier -> POS
+  - Stock manager -> stock entry admin page
+- POS API endpoints working:
+  - Product lookup by barcode
+  - Checkout with stock validation, totals, payment method, receipt generation
+- Sales history and receipt detail pages implemented
+- Environment variable loading from root `.env` supported
 
-## Note about old Flask code
+## Tech stack
 
-- The previous Flask implementation is kept for reference:
-  - `main.py`
-  - `database.py`
-  - `templates/`
-  - `static/`
-- The new Django backend lives under `backend/`. You can delete the old Flask code later if you no longer need it, but keeping it for now is useful while rewriting features.
+- Django 5.2
+- PostgreSQL (default) via Django ORM
+- Bootstrap + custom static assets
+- JavaScript frontend logic for POS
+
+## Project structure
+
+- `backend/myduka/` - Django project config (`settings.py`, `urls.py`, WSGI/ASGI)
+- `backend/duka/` - Main app (models, views, admin, templates, static)
+- `static/` - Shared frontend assets
+- `.env.example` - Environment variable template
+- `SETUP_SHOP_OWNER.md` - Client handover/deployment checklist
+
+## Quick start (local)
+
+1. Create and activate virtual environment
+2. Install dependencies
+3. Create `.env` from `.env.example`
+4. Create PostgreSQL database (default: `myduka_db`)
+5. Run migrations
+6. Create superuser
+7. Start server
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+
+copy .env.example .env
+
+cd backend
+python manage.py migrate
+python manage.py createsuperuser
+python manage.py runserver
+```
+
+Open:
+
+- App: `http://127.0.0.1:8000/`
+- Admin: `http://127.0.0.1:8000/admin/`
+
+If port `8000` is busy:
+
+```powershell
+python manage.py runserver 8001
+```
+
+## Environment variables
+
+Main values used by the app:
+
+- `DJANGO_SECRET_KEY`
+- `DJANGO_DEBUG`
+- `DJANGO_ALLOWED_HOSTS`
+- `DB_ENGINE`
+- `DB_NAME`
+- `DB_USER`
+- `DB_PASSWORD`
+- `DB_HOST`
+- `DB_PORT`
+
+## What is still in progress
+
+- Dedicated stock manager web pages (outside admin)
+- Rich dashboard charts and deeper reporting
+- Production hardening and deployment automation
+
+## Legacy Flask code
+
+Older Flask-era files are still present for reference while migration completes:
+
+- `main.py`
+- `database.py`
+- legacy `templates/` and `static/`
+
+The active backend is Django under `backend/`.

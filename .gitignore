@@ -13,6 +13,9 @@ venv/
 env/
 .env/
 
+# Local secrets (copy from .env.example)
+.env
+
 # Django
 *.log
 local_settings.py
