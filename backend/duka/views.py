@@ -12,10 +12,10 @@ from django.contrib.auth import logout
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
+from django.db.models import Count, Q, Sum
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_GET, require_POST
-from django.db.models import Sum, Count
 
 from . import models
 from .auth import role_required
@@ -104,6 +104,41 @@ def api_product_lookup(request):
                 "selling_price": str(product.selling_price),
                 "available_stock": available_stock,
             },
+        }
+    )
+
+
+@require_GET
+@login_required
+@role_required(models.User.ROLE_ADMIN, models.User.ROLE_CASHIER)
+def api_product_search(request):
+    """
+    Search active products by name or barcode for manual POS fallback.
+    """
+
+    query = (request.GET.get("q") or "").strip()
+    if len(query) < 2:
+        return JsonResponse({"ok": True, "products": []})
+
+    products = (
+        models.Product.objects.filter(is_active=True)
+        .filter(Q(name__icontains=query) | Q(barcode__icontains=query))
+        .order_by("name")[:20]
+    )
+
+    return JsonResponse(
+        {
+            "ok": True,
+            "products": [
+                {
+                    "id": p.id,
+                    "barcode": p.barcode,
+                    "name": p.name,
+                    "unit": p.unit,
+                    "selling_price": str(p.selling_price),
+                }
+                for p in products
+            ],
         }
     )
 

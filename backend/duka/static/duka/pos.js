@@ -91,11 +91,28 @@ async function lookupBarcode(barcode) {
   url.searchParams.set("barcode", barcode);
 
   const res = await fetch(url.toString(), { headers: { "X-Requested-With": "fetch" } });
-  const data = await res.json();
+  const contentType = res.headers.get("content-type") || "";
+  const data = contentType.includes("application/json")
+    ? await res.json()
+    : { ok: false, error: `HTTP ${res.status}` };
   if (!res.ok || !data.ok) {
     throw new Error(data.error || "Lookup failed");
   }
   return data.product;
+}
+
+async function searchProducts(query) {
+  const url = new URL(window.MYDUKA.productSearchUrl, window.location.origin);
+  url.searchParams.set("q", query);
+  const res = await fetch(url.toString(), { headers: { "X-Requested-With": "fetch" } });
+  const contentType = res.headers.get("content-type") || "";
+  const data = contentType.includes("application/json")
+    ? await res.json()
+    : { ok: false, error: `HTTP ${res.status}` };
+  if (!res.ok || !data.ok) {
+    throw new Error(data.error || "Search failed");
+  }
+  return data.products || [];
 }
 
 async function handleScannedBarcode(barcode) {
@@ -113,9 +130,28 @@ async function handleScannedBarcode(barcode) {
 function wireUsbScannerInput() {
   const input = document.getElementById("barcodeInput");
 
-  // Keep it focused for speed.
+  // Start focused for speed, but don't steal focus from other controls.
   input.focus();
-  input.addEventListener("blur", () => setTimeout(() => input.focus(), 50));
+  input.addEventListener("blur", () => {
+    setTimeout(() => {
+      const active = document.activeElement;
+      if (!active) return;
+
+      // If user intentionally moved to another interactive control, keep that focus.
+      if (
+        active !== document.body &&
+        (active.tagName === "INPUT" ||
+          active.tagName === "SELECT" ||
+          active.tagName === "TEXTAREA" ||
+          active.tagName === "BUTTON" ||
+          active.isContentEditable)
+      ) {
+        return;
+      }
+
+      input.focus();
+    }, 50);
+  });
 
   // Most scanners send Enter after the barcode.
   input.addEventListener("keydown", async (e) => {
@@ -125,6 +161,65 @@ function wireUsbScannerInput() {
     input.value = "";
     await handleScannedBarcode(barcode);
   });
+}
+
+function wireManualProductAdd() {
+  const input = document.getElementById("productSearchInput");
+  const list = document.getElementById("productSearchList");
+  const addBtn = document.getElementById("addSelectedProductBtn");
+  const labelToProduct = new Map();
+  let searchTimer = null;
+
+  function renderOptions(products) {
+    labelToProduct.clear();
+    list.innerHTML = products
+      .map((p) => {
+        const label = `${p.name} (${p.barcode})`;
+        labelToProduct.set(label, p);
+        return `<option value="${label}"></option>`;
+      })
+      .join("");
+  }
+
+  async function runSearch() {
+    const q = input.value.trim();
+    if (q.length < 2) {
+      list.innerHTML = "";
+      labelToProduct.clear();
+      return;
+    }
+    try {
+      const products = await searchProducts(q);
+      renderOptions(products);
+    } catch (err) {
+      console.error(err);
+    }
+  }
+
+  async function addSelected() {
+    const typed = input.value.trim();
+    if (!typed) return;
+    const selected = labelToProduct.get(typed);
+    if (!selected) {
+      alert("Select a product from suggestions, then click Add Item.");
+      return;
+    }
+    upsertCartItem(selected);
+    input.value = "";
+    list.innerHTML = "";
+    labelToProduct.clear();
+  }
+
+  input.addEventListener("input", () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(runSearch, 200);
+  });
+  input.addEventListener("keydown", async (e) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    await addSelected();
+  });
+  addBtn.addEventListener("click", addSelected);
 }
 
 function wireCartEvents() {
@@ -202,15 +297,25 @@ function wireCameraScanner() {
 }
 
 async function postJson(url, body) {
+  const csrfToken = document.cookie
+    .split(";")
+    .map((x) => x.trim())
+    .find((x) => x.startsWith("csrftoken="))
+    ?.split("=")[1];
+
   const res = await fetch(url, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       "X-Requested-With": "fetch",
+      ...(csrfToken ? { "X-CSRFToken": decodeURIComponent(csrfToken) } : {}),
     },
     body: JSON.stringify(body),
   });
-  const data = await res.json();
+  const contentType = res.headers.get("content-type") || "";
+  const data = contentType.includes("application/json")
+    ? await res.json()
+    : { ok: false, error: `HTTP ${res.status}` };
   if (!res.ok || !data.ok) {
     throw new Error(data.error || "Request failed");
   }
@@ -292,6 +397,7 @@ function wireCheckout() {
 
 document.addEventListener("DOMContentLoaded", () => {
   wireUsbScannerInput();
+  wireManualProductAdd();
   wireCartEvents();
   wireCameraScanner();
   wireCheckout();

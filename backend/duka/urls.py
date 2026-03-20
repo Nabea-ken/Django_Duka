@@ -12,6 +12,7 @@ urlpatterns = [
     path("logout/", views.logout_view, name="duka_logout"),
     # API endpoints (JSON)
     path("api/products/lookup/", views.api_product_lookup, name="api_product_lookup"),
+    path("api/products/search/", views.api_product_search, name="api_product_search"),
     path("api/pos/checkout/", views.api_pos_checkout, name="api_pos_checkout"),
 ]
 
