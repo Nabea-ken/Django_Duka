@@ -31,9 +31,11 @@ The Django rewrite is active and usable for core flows:
 
 - `backend/myduka/` - Django project config (`settings.py`, `urls.py`, WSGI/ASGI)
 - `backend/duka/` - Main app (models, views, admin, templates, static)
+- `backend/run_waitress.py` - Production WSGI entry (Waitress; use on Windows instead of `runserver`)
 - `static/` - Shared frontend assets
+- `scripts/backup_postgres.ps1` - PostgreSQL backup helper (reads `.env`)
 - `.env.example` - Environment variable template
-- `SETUP_SHOP_OWNER.md` - Client handover/deployment checklist
+- `SETUP_SHOP_OWNER.md` - Client handover/deployment checklist (Windows production, NSSM, backups)
 
 ## Quick start (local)
 
@@ -82,12 +84,23 @@ Main values used by the app:
 - `DB_PASSWORD`
 - `DB_HOST`
 - `DB_PORT`
+- Optional for Waitress: `DJANGO_BIND`, `DJANGO_PORT`, `DJANGO_WAITRESS_THREADS`
+
+## Production on Windows (single shop PC)
+
+For `DEBUG=0`, static files, Waitress, auto-start via NSSM, and PostgreSQL backups, follow **[SETUP_SHOP_OWNER.md](SETUP_SHOP_OWNER.md)** sections **12** and **13**. Short version:
+
+```powershell
+cd backend
+python manage.py collectstatic --noinput
+python run_waitress.py
+```
 
 ## What is still in progress
 
 - Dedicated stock manager web pages (outside admin)
 - Rich dashboard charts and deeper reporting
-- Production hardening and deployment automation
+- Broader production hardening (e.g. HTTPS on LAN)
 
 ## Legacy Flask code
 
