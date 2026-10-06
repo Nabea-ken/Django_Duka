@@ -1,0 +1,72 @@
+{% extends "duka/base.html" %}
+
+{% block title %}Stock • MYDUKA{% endblock %}
+
+{% block content %}
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h1 class="h4 mb-0">Stock</h1>
+    <div class="d-flex gap-2">
+      <a href="{% url 'stock_receive' %}" class="btn btn-sm btn-primary">Receive stock</a>
+      <a href="{% url 'stock_products' %}" class="btn btn-sm btn-outline-secondary">All products</a>
+    </div>
+  </div>
+
+  <div class="row g-3">
+    <div class="col-lg-6">
+      <div class="card shadow-sm">
+        <div class="card-body">
+          <h2 class="h6">Low stock alerts</h2>
+          {% if low_stock %}
+            <table class="table table-sm mb-0">
+              <thead>
+                <tr>
+                  <th>Product</th>
+                  <th class="text-end">Available</th>
+                  <th class="text-end">Reorder</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for row in low_stock %}
+                  <tr>
+                    <td>{{ row.product.name }}<div class="small text-muted">{{ row.product.barcode }}</div></td>
+                    <td class="text-end">{{ row.available }}</td>
+                    <td class="text-end">{{ row.reorder_level }}</td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          {% else %}
+            <div class="text-muted small">No low-stock products.</div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+    <div class="col-lg-6">
+      <div class="card shadow-sm">
+        <div class="card-body">
+          <h2 class="h6">Recent receipts</h2>
+          <table class="table table-sm mb-0">
+            <thead>
+              <tr>
+                <th>Product</th>
+                <th class="text-end">Qty</th>
+                <th>When</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for entry in recent_entries %}
+                <tr>
+                  <td>{{ entry.product.name }}</td>
+                  <td class="text-end">+{{ entry.quantity }}</td>
+                  <td class="small">{{ entry.created_at|date:"Y-m-d H:i" }}</td>
+                </tr>
+              {% empty %}
+                <tr><td colspan="3" class="text-muted">No stock entries yet.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+{% endblock %}

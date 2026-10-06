@@ -1,22 +1,46 @@
 /*
-POS page JavaScript.
-
-NOTE (learning):
-- USB barcode scanners act like a keyboard. They typically "type" the barcode digits
-  into the focused input and then press Enter.
-- Camera scanning uses html5-qrcode (loaded via CDN in the template).
+POS page JavaScript — USB scanner, camera, discount/VAT, cash checkout, M-Pesa STK poll.
 */
 
-let cart = []; // each item: { productId, barcode, name, unitPrice, qty, subtotal }
+let cart = [];
 
 function formatMoney(value) {
   return Number(value).toFixed(2);
+}
+
+function cartLineSubtotal() {
+  return cart.reduce((sum, item) => sum + item.subtotal, 0);
+}
+
+function computeTotals() {
+  const subtotal = cartLineSubtotal();
+  const discountType = document.getElementById("discountType")?.value || "amount";
+  const discountRaw = Number(document.getElementById("discountValue")?.value || 0);
+  let discount = discountType === "percent" ? (subtotal * discountRaw) / 100 : discountRaw;
+  if (discount > subtotal) discount = subtotal;
+  if (discount < 0) discount = 0;
+  const taxable = Math.max(0, subtotal - discount);
+  const vatPercent = Number(window.MYDUKA?.vatPercent || 0);
+  const vat = (taxable * vatPercent) / 100;
+  const total = taxable + vat;
+  return { subtotal, discount, vat, total };
+}
+
+function discountPayload() {
+  const discountType = document.getElementById("discountType")?.value || "amount";
+  const discountRaw = Number(document.getElementById("discountValue")?.value || 0);
+  if (discountType === "percent") {
+    return { discount_amount: "0", discount_percent: String(discountRaw) };
+  }
+  return { discount_amount: String(discountRaw), discount_percent: null };
 }
 
 function renderCart() {
   const body = document.getElementById("cartBody");
   const totalEl = document.getElementById("cartTotal");
   const changePreview = document.getElementById("changePreview");
+  const discountPreview = document.getElementById("discountPreview");
+  const vatPreview = document.getElementById("vatPreview");
 
   if (!cart.length) {
     body.innerHTML = `
@@ -25,13 +49,13 @@ function renderCart() {
       </tr>
     `;
     totalEl.textContent = "0.00";
+    if (discountPreview) discountPreview.textContent = "0.00";
+    if (vatPreview) vatPreview.textContent = "0.00";
     return;
   }
 
-  let total = 0;
   body.innerHTML = cart
     .map((item, idx) => {
-      total += item.subtotal;
       return `
         <tr>
           <td>
@@ -58,16 +82,28 @@ function renderCart() {
     })
     .join("");
 
-  totalEl.textContent = formatMoney(total);
-  // Update change preview if amount paid already entered
+  const totals = computeTotals();
+  totalEl.textContent = formatMoney(totals.total);
+  if (discountPreview) discountPreview.textContent = formatMoney(totals.discount);
+  if (vatPreview) vatPreview.textContent = formatMoney(totals.vat);
   if (changePreview) {
     const amountPaidInput = document.getElementById("amountPaid");
     const paid = Number(amountPaidInput?.value || 0);
-    changePreview.textContent = formatMoney(Math.max(0, paid - total));
+    changePreview.textContent = formatMoney(Math.max(0, paid - totals.total));
+  }
+}
+
+function showLowStock(product) {
+  const banner = document.getElementById("lowStockBanner");
+  if (!banner) return;
+  if (product.low_stock) {
+    banner.textContent = `Low stock: ${product.name} — available ${product.available_stock} (reorder at ${product.reorder_level}).`;
+    banner.classList.remove("d-none");
   }
 }
 
 function upsertCartItem(product) {
+  showLowStock(product);
   const unitPrice = Number(product.selling_price);
   const existing = cart.find((x) => x.productId === product.id);
   if (existing) {
@@ -80,7 +116,7 @@ function upsertCartItem(product) {
       name: product.name,
       unitPrice,
       qty: 1,
-      subtotal: 1 * unitPrice,
+      subtotal: unitPrice,
     });
   }
   renderCart();
@@ -89,7 +125,6 @@ function upsertCartItem(product) {
 async function lookupBarcode(barcode) {
   const url = new URL(window.MYDUKA.productLookupUrl, window.location.origin);
   url.searchParams.set("barcode", barcode);
-
   const res = await fetch(url.toString(), { headers: { "X-Requested-With": "fetch" } });
   const contentType = res.headers.get("content-type") || "";
   const data = contentType.includes("application/json")
@@ -117,27 +152,21 @@ async function searchProducts(query) {
 
 async function handleScannedBarcode(barcode) {
   if (!barcode) return;
-
   try {
     const product = await lookupBarcode(barcode);
     upsertCartItem(product);
   } catch (err) {
-    // For now we use alert. Later we’ll replace with a nicer toast.
     alert(`Barcode ${barcode}: ${err.message}`);
   }
 }
 
 function wireUsbScannerInput() {
   const input = document.getElementById("barcodeInput");
-
-  // Start focused for speed, but don't steal focus from other controls.
   input.focus();
   input.addEventListener("blur", () => {
     setTimeout(() => {
       const active = document.activeElement;
       if (!active) return;
-
-      // If user intentionally moved to another interactive control, keep that focus.
       if (
         active !== document.body &&
         (active.tagName === "INPUT" ||
@@ -148,12 +177,10 @@ function wireUsbScannerInput() {
       ) {
         return;
       }
-
       input.focus();
     }, 50);
   });
 
-  // Most scanners send Enter after the barcode.
   input.addEventListener("keydown", async (e) => {
     if (e.key !== "Enter") return;
     e.preventDefault();
@@ -245,32 +272,27 @@ function wireCartEvents() {
     cart[idx].subtotal = qty * cart[idx].unitPrice;
     renderCart();
   });
+
+  document.getElementById("discountType")?.addEventListener("change", renderCart);
+  document.getElementById("discountValue")?.addEventListener("input", renderCart);
 }
 
 function wireCameraScanner() {
   const startBtn = document.getElementById("startCameraScanBtn");
   const stopBtn = document.getElementById("stopCameraScanBtn");
   const targetId = "cameraScanner";
-
-  // html5-qrcode scanner instance
   let scanner = null;
 
   async function start() {
     if (scanner) return;
     scanner = new Html5Qrcode(targetId);
-
     startBtn.classList.add("d-none");
     stopBtn.classList.remove("d-none");
-
-    // NOTE (learning):
-    // - facingMode: "environment" uses the back camera on phones.
-    // - fps and qrbox affect performance and scan quality.
     try {
       await scanner.start(
         { facingMode: "environment" },
         { fps: 10, qrbox: { width: 250, height: 250 } },
         async (decodedText) => {
-          // When barcode is detected, stop scanning briefly to avoid duplicates.
           await handleScannedBarcode(decodedText.trim());
         }
       );
@@ -322,30 +344,75 @@ async function postJson(url, body) {
   return data;
 }
 
+function showSaleResult(sale) {
+  document.getElementById("receiptNumber").textContent = sale.receipt_number;
+  document.getElementById("receiptTotal").textContent = sale.total_amount;
+  document.getElementById("receiptPaid").textContent = sale.amount_paid;
+  document.getElementById("receiptChange").textContent = sale.change_given;
+  document.getElementById("receiptMethod").textContent = sale.payment_method;
+  const link = document.getElementById("receiptLink");
+  if (sale.receipt_url) {
+    link.href = sale.receipt_url;
+    window.open(sale.receipt_url, "_blank", "noopener,width=480,height=720");
+  }
+  document.getElementById("receiptCard").classList.remove("d-none");
+  cart = [];
+  document.getElementById("amountPaid").value = "";
+  document.getElementById("discountValue").value = "0";
+  renderCart();
+}
+
+function wirePaymentMethodUi() {
+  const method = document.getElementById("paymentMethod");
+  const phoneWrap = document.getElementById("mpesaPhoneWrap");
+  const amountWrap = document.getElementById("amountPaidWrap");
+  const changeWrap = document.getElementById("changeWrap");
+
+  function sync() {
+    const isMpesa = method.value === "mpesa";
+    const stk = Boolean(window.MYDUKA?.mpesaEnabled);
+    phoneWrap?.classList.toggle("d-none", !(isMpesa && stk));
+    amountWrap?.classList.toggle("d-none", isMpesa && stk);
+    changeWrap?.classList.toggle("d-none", isMpesa && stk);
+  }
+  method.addEventListener("change", sync);
+  sync();
+}
+
+async function pollMpesa(paymentId) {
+  const statusEl = document.getElementById("mpesaStatus");
+  statusEl.classList.remove("d-none");
+  const urlTemplate = window.MYDUKA.mpesaStatusUrlTemplate;
+  const url = urlTemplate.replace("{id}", String(paymentId));
+  for (let i = 0; i < 40; i++) {
+    const res = await fetch(url, { headers: { "X-Requested-With": "fetch" } });
+    const data = await res.json();
+    statusEl.textContent = `M-Pesa: ${data.status}${data.result_desc ? " — " + data.result_desc : ""}`;
+    if (data.status === "success" && data.sale) {
+      showSaleResult(data.sale);
+      return;
+    }
+    if (data.status === "failed") {
+      throw new Error(data.result_desc || "M-Pesa payment failed");
+    }
+    await new Promise((r) => setTimeout(r, 2000));
+  }
+  throw new Error("Timed out waiting for M-Pesa confirmation");
+}
+
 function wireCheckout() {
   const amountPaidInput = document.getElementById("amountPaid");
-  const changePreview = document.getElementById("changePreview");
   const paymentMethodSelect = document.getElementById("paymentMethod");
   const completeSaleBtn = document.getElementById("completeSaleBtn");
   const errorBox = document.getElementById("checkoutError");
-  const receiptCard = document.getElementById("receiptCard");
-  const receiptNumber = document.getElementById("receiptNumber");
-  const receiptTotal = document.getElementById("receiptTotal");
-  const receiptPaid = document.getElementById("receiptPaid");
-  const receiptChange = document.getElementById("receiptChange");
-  const receiptMethod = document.getElementById("receiptMethod");
+  const statusEl = document.getElementById("mpesaStatus");
 
-  function recomputeChange() {
-    const total = cart.reduce((sum, item) => sum + item.subtotal, 0);
-    const paid = Number(amountPaidInput.value || 0);
-    changePreview.textContent = formatMoney(Math.max(0, paid - total));
-  }
-
-  amountPaidInput.addEventListener("input", recomputeChange);
+  amountPaidInput.addEventListener("input", renderCart);
 
   completeSaleBtn.addEventListener("click", async () => {
     errorBox.classList.add("d-none");
     errorBox.textContent = "";
+    statusEl.classList.add("d-none");
 
     if (!cart.length) {
       errorBox.textContent = "Cart is empty.";
@@ -357,34 +424,43 @@ function wireCheckout() {
       product_id: item.productId,
       qty: item.qty,
     }));
-
     const payment_method = paymentMethodSelect.value;
-    const amount_paid = amountPaidInput.value || "0";
+    const disc = discountPayload();
 
     completeSaleBtn.disabled = true;
     completeSaleBtn.textContent = "Processing...";
 
     try {
-      const data = await postJson(window.MYDUKA.checkoutUrl, {
-        items,
-        payment_method,
-        amount_paid,
-      });
-
-      const sale = data.sale;
-      // Update receipt card
-      receiptNumber.textContent = sale.receipt_number;
-      receiptTotal.textContent = sale.total_amount;
-      receiptPaid.textContent = sale.amount_paid;
-      receiptChange.textContent = sale.change_given;
-      receiptMethod.textContent = sale.payment_method;
-      receiptCard.classList.remove("d-none");
-
-      // Clear cart
-      cart = [];
-      amountPaidInput.value = "";
-      recomputeChange();
-      renderCart();
+      if (payment_method === "mpesa") {
+        if (window.MYDUKA.mpesaEnabled) {
+          const phone = document.getElementById("mpesaPhone")?.value || "";
+          const data = await postJson(window.MYDUKA.mpesaInitiateUrl, {
+            items,
+            phone,
+            ...disc,
+          });
+          statusEl.classList.remove("d-none");
+          statusEl.textContent = data.message || "Waiting for customer PIN...";
+          await pollMpesa(data.payment_id);
+        } else {
+          const totals = computeTotals();
+          const data = await postJson(window.MYDUKA.checkoutUrl, {
+            items,
+            payment_method: "mpesa",
+            amount_paid: String(totals.total),
+            ...disc,
+          });
+          showSaleResult(data.sale);
+        }
+      } else {
+        const data = await postJson(window.MYDUKA.checkoutUrl, {
+          items,
+          payment_method,
+          amount_paid: amountPaidInput.value || "0",
+          ...disc,
+        });
+        showSaleResult(data.sale);
+      }
     } catch (err) {
       errorBox.textContent = err.message;
       errorBox.classList.remove("d-none");
@@ -400,8 +476,7 @@ document.addEventListener("DOMContentLoaded", () => {
   wireManualProductAdd();
   wireCartEvents();
   wireCameraScanner();
+  wirePaymentMethodUi();
   wireCheckout();
   renderCart();
 });
-
-

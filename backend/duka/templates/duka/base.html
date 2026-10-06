@@ -41,6 +41,11 @@
                   <a class="nav-link" href="{% url 'dashboard' %}">Dashboard</a>
                 </li>
               {% endif %}
+              {% if user.role == "admin" or user.role == "stock_manager" %}
+                <li class="nav-item">
+                  <a class="nav-link" href="{% url 'stock_home' %}">Stock</a>
+                </li>
+              {% endif %}
               <li class="nav-item">
                 <a class="btn btn-sm btn-outline-danger ms-lg-2" href="{% url 'duka_logout' %}">Logout</a>
               </li>

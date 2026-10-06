@@ -8,24 +8,11 @@ from . import models
 
 @admin.register(models.User)
 class UserAdmin(DjangoUserAdmin):
-    """
-    Admin view for our custom User model.
-
-    NOTE (learning):
-    - list_display controls the columns in the list page.
-    - search_fields adds a search box (top-right).
-    - list_filter adds filters on the right-hand side.
-    """
-
-    # Reuse Django's built-in UserAdmin behavior (password field, permissions, etc.)
-    # and just add our custom "role" field to the layout + list display.
-
     list_display = ("username", "email", "role", "is_active", "is_staff")
     search_fields = ("username", "email")
     list_filter = ("role", "is_active", "is_staff")
     readonly_fields = ("effective_permissions_preview",)
 
-    # Add "role" into the existing fieldsets so it shows up in the form.
     fieldsets = DjangoUserAdmin.fieldsets + (
         ("Role", {"fields": ("role",)}),
         (
@@ -86,6 +73,17 @@ class UserAdmin(DjangoUserAdmin):
     effective_permissions_preview.short_description = "Effective permissions"
 
 
+@admin.register(models.ShopSettings)
+class ShopSettingsAdmin(admin.ModelAdmin):
+    list_display = ("shop_name", "vat_percent", "currency_label")
+
+    def has_add_permission(self, request):
+        return not models.ShopSettings.objects.exists()
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
 @admin.register(models.Category)
 class CategoryAdmin(admin.ModelAdmin):
     list_display = ("name",)
@@ -94,14 +92,6 @@ class CategoryAdmin(admin.ModelAdmin):
 
 @admin.register(models.Product)
 class ProductAdmin(admin.ModelAdmin):
-    """
-    Product admin.
-
-    Key UX choices:
-    - search by name OR barcode (fast when scanning and then editing).
-    - list_display shows important business info at a glance.
-    """
-
     list_display = (
         "name",
         "barcode",
@@ -122,20 +112,41 @@ class StockEntryAdmin(admin.ModelAdmin):
     date_hierarchy = "created_at"
 
 
-class SaleItemInline(admin.TabularInline):
-    """
-    Inline items so we can see sale lines inside the Sale page.
-    """
+@admin.register(models.StockAdjustment)
+class StockAdjustmentAdmin(admin.ModelAdmin):
+    list_display = ("product", "quantity_delta", "reason", "related_sale", "created_by", "created_at")
+    list_filter = ("reason",)
 
+
+class SaleItemInline(admin.TabularInline):
     model = models.SaleItem
     extra = 0
-    readonly_fields = ("product", "quantity", "unit_price", "subtotal")
+    readonly_fields = ("product", "quantity", "unit_price", "buying_price", "subtotal")
 
 
 @admin.register(models.Sale)
 class SaleAdmin(admin.ModelAdmin):
-    list_display = ("receipt_number", "cashier", "total_amount", "payment_method", "created_at")
-    list_filter = ("payment_method", "cashier")
-    search_fields = ("receipt_number", "cashier__username")
+    list_display = (
+        "receipt_number",
+        "cashier",
+        "total_amount",
+        "payment_method",
+        "status",
+        "created_at",
+    )
+    list_filter = ("payment_method", "status", "cashier")
+    search_fields = ("receipt_number", "cashier__username", "mpesa_receipt")
     date_hierarchy = "created_at"
     inlines = [SaleItemInline]
+
+
+@admin.register(models.SaleReturn)
+class SaleReturnAdmin(admin.ModelAdmin):
+    list_display = ("sale", "processed_by", "created_at")
+
+
+@admin.register(models.MpesaPayment)
+class MpesaPaymentAdmin(admin.ModelAdmin):
+    list_display = ("checkout_request_id", "phone", "amount", "status", "cashier", "created_at")
+    list_filter = ("status",)
+    search_fields = ("checkout_request_id", "mpesa_receipt", "phone")

@@ -1,0 +1,40 @@
+{% extends "duka/base.html" %}
+
+{% block title %}Receive stock • MYDUKA{% endblock %}
+
+{% block content %}
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h4 mb-0">Receive stock</h1>
+    <a href="{% url 'stock_home' %}" class="btn btn-sm btn-outline-secondary">Back</a>
+  </div>
+
+  <div class="card shadow-sm">
+    <div class="card-body">
+      <form method="post">
+        {% csrf_token %}
+        <div class="mb-3">
+          <label class="form-label">Product</label>
+          <select name="product_id" class="form-select" required>
+            <option value="">Select product…</option>
+            {% for p in products %}
+              <option value="{{ p.id }}">{{ p.name }} ({{ p.barcode }})</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="mb-3">
+          <label class="form-label">Quantity</label>
+          <input type="number" name="quantity" min="1" class="form-control" required />
+        </div>
+        <div class="mb-3">
+          <label class="form-label">Batch reference (optional)</label>
+          <input type="text" name="batch_reference" class="form-control" />
+        </div>
+        <div class="mb-3">
+          <label class="form-label">Expiry date (optional)</label>
+          <input type="date" name="expiry_date" class="form-control" />
+        </div>
+        <button class="btn btn-primary" type="submit">Save receipt</button>
+      </form>
+    </div>
+  </div>
+{% endblock %}

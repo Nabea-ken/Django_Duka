@@ -1,30 +1,15 @@
 """
 Database models for MYDUKA (Django rewrite).
-
-NOTE (learning):
-- Django models are Python classes that map to database tables.
-- After changing models you run:
-    python manage.py makemigrations
-    python manage.py migrate
 """
+
+from decimal import Decimal
 
 from django.contrib.auth.models import AbstractUser
 from django.db import models
+from django.db.models import Sum
 
 
 class User(AbstractUser):
-    """
-    Custom user model.
-
-    Why custom?
-    - We need roles: admin / cashier / stock_manager.
-    - Django's default User doesn't include a "role" field.
-
-    Important:
-    - We set AUTH_USER_MODEL = "duka.User" in settings.py.
-    - You should do this BEFORE your first migration in a new project.
-    """
-
     ROLE_ADMIN = "admin"
     ROLE_CASHIER = "cashier"
     ROLE_STOCK_MANAGER = "stock_manager"
@@ -43,9 +28,28 @@ class User(AbstractUser):
     )
 
 
-class Category(models.Model):
-    """Product category (e.g. Beverages, Snacks, Toiletries)."""
+class ShopSettings(models.Model):
+    """Singleton-style shop configuration (use get_solo())."""
 
+    shop_name = models.CharField(max_length=200, default="MYDUKA")
+    vat_percent = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal("0.00"))
+    currency_label = models.CharField(max_length=10, default="KES")
+    receipt_footer = models.CharField(max_length=255, blank=True, default="Thank you for shopping with us!")
+
+    class Meta:
+        verbose_name = "Shop settings"
+        verbose_name_plural = "Shop settings"
+
+    def __str__(self) -> str:
+        return self.shop_name
+
+    @classmethod
+    def get_solo(cls) -> "ShopSettings":
+        obj, _ = cls.objects.get_or_create(pk=1)
+        return obj
+
+
+class Category(models.Model):
     name = models.CharField(max_length=100, unique=True)
     description = models.TextField(blank=True)
 
@@ -54,14 +58,6 @@ class Category(models.Model):
 
 
 class Product(models.Model):
-    """
-    A product in the shop.
-
-    Barcode:
-    - This is the key for supermarket-style scanning.
-    - Common formats: EAN-13, UPC-A, Code128.
-    """
-
     barcode = models.CharField(
         max_length=64,
         unique=True,
@@ -76,42 +72,35 @@ class Product(models.Model):
         null=True,
         blank=True,
     )
-
-    # NOTE (learning): DecimalField is better than float for money.
     buying_price = models.DecimalField(max_digits=12, decimal_places=2)
     selling_price = models.DecimalField(max_digits=12, decimal_places=2)
-
     reorder_level = models.PositiveIntegerField(
         default=0,
         help_text="If available stock is below this number, show a low-stock alert.",
     )
-    unit = models.CharField(
-        max_length=20,
-        default="pcs",
-        help_text="Unit of measure (pcs, kg, litre, etc).",
-    )
-    is_active = models.BooleanField(
-        default=True,
-        help_text="Soft delete: disable product but keep history for reports/receipts.",
-    )
-
+    unit = models.CharField(max_length=20, default="pcs")
+    is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     def __str__(self) -> str:
         return f"{self.name} ({self.barcode})"
 
+    def available_stock(self) -> int:
+        return product_available_stock(self)
+
+
+def product_available_stock(product: Product) -> int:
+    """Stock in + adjustments − all sale line quantities."""
+    stock_in = StockEntry.objects.filter(product=product).aggregate(q=Sum("quantity"))["q"] or 0
+    adjustments = (
+        StockAdjustment.objects.filter(product=product).aggregate(q=Sum("quantity_delta"))["q"] or 0
+    )
+    stock_out = SaleItem.objects.filter(product=product).aggregate(q=Sum("quantity"))["q"] or 0
+    return int(stock_in) + int(adjustments) - int(stock_out)
+
 
 class StockEntry(models.Model):
-    """
-    A stock receipt entry (inventory coming in).
-
-    Why track stock entries instead of just a single 'stock_quantity'?
-    - Lets us keep history (auditing)
-    - Supports expiry dates and batches
-    - Makes it easier to reconcile supplier deliveries
-    """
-
     product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="stock_entries")
     quantity = models.PositiveIntegerField()
     batch_reference = models.CharField(max_length=100, blank=True)
@@ -129,32 +118,70 @@ class StockEntry(models.Model):
         return f"{self.product.name} +{self.quantity} on {self.created_at.date()}"
 
 
-class Sale(models.Model):
-    """
-    A POS transaction (receipt).
-    One Sale has many SaleItem rows.
-    """
+class StockAdjustment(models.Model):
+    REASON_VOID = "void"
+    REASON_RETURN = "return"
+    REASON_CORRECTION = "correction"
+    REASON_CHOICES = [
+        (REASON_VOID, "Void restore"),
+        (REASON_RETURN, "Customer return"),
+        (REASON_CORRECTION, "Manual correction"),
+    ]
 
+    product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="stock_adjustments")
+    quantity_delta = models.IntegerField(help_text="Positive restores stock; negative reduces it.")
+    reason = models.CharField(max_length=20, choices=REASON_CHOICES)
+    related_sale = models.ForeignKey(
+        "Sale",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="stock_adjustments",
+    )
+    notes = models.CharField(max_length=255, blank=True)
+    created_by = models.ForeignKey(
+        "duka.User",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="stock_adjustments",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self) -> str:
+        sign = "+" if self.quantity_delta >= 0 else ""
+        return f"{self.product.name} {sign}{self.quantity_delta} ({self.reason})"
+
+
+class Sale(models.Model):
     PAYMENT_CASH = "cash"
     PAYMENT_MPESA = "mpesa"
     PAYMENT_CARD = "card"
-
     PAYMENT_METHOD_CHOICES = [
         (PAYMENT_CASH, "Cash"),
         (PAYMENT_MPESA, "M-Pesa"),
         (PAYMENT_CARD, "Card"),
     ]
 
-    receipt_number = models.CharField(
-        max_length=50,
-        unique=True,
-        help_text="Human readable receipt id, e.g. RCP-20260316-0001.",
-    )
+    STATUS_COMPLETED = "completed"
+    STATUS_VOIDED = "voided"
+    STATUS_CHOICES = [
+        (STATUS_COMPLETED, "Completed"),
+        (STATUS_VOIDED, "Voided"),
+    ]
+
+    receipt_number = models.CharField(max_length=50, unique=True)
     cashier = models.ForeignKey("duka.User", on_delete=models.PROTECT, related_name="sales")
+    subtotal_before_tax = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
+    discount_amount = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
+    vat_amount = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
     total_amount = models.DecimalField(max_digits=12, decimal_places=2)
     amount_paid = models.DecimalField(max_digits=12, decimal_places=2)
     change_given = models.DecimalField(max_digits=12, decimal_places=2)
     payment_method = models.CharField(max_length=20, choices=PAYMENT_METHOD_CHOICES, default=PAYMENT_CASH)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_COMPLETED)
+    mpesa_checkout_request_id = models.CharField(max_length=100, blank=True)
+    mpesa_receipt = models.CharField(max_length=100, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self) -> str:
@@ -162,19 +189,83 @@ class Sale(models.Model):
 
 
 class SaleItem(models.Model):
-    """
-    A line item on a receipt.
-
-    NOTE (learning):
-    - We store unit_price at time of sale (a snapshot).
-      This keeps reports correct even if product price changes later.
-    """
-
     sale = models.ForeignKey(Sale, on_delete=models.CASCADE, related_name="items")
     product = models.ForeignKey(Product, on_delete=models.PROTECT, related_name="sale_items")
     quantity = models.PositiveIntegerField()
     unit_price = models.DecimalField(max_digits=12, decimal_places=2)
+    buying_price = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=Decimal("0.00"),
+        help_text="Snapshot of product buying price at sale time (for profit reports).",
+    )
     subtotal = models.DecimalField(max_digits=12, decimal_places=2)
 
     def __str__(self) -> str:
         return f"{self.quantity} x {self.product.name} ({self.sale.receipt_number})"
+
+    @property
+    def returned_quantity(self) -> int:
+        return (
+            SaleReturnItem.objects.filter(sale_item=self).aggregate(q=Sum("quantity"))["q"] or 0
+        )
+
+    @property
+    def returnable_quantity(self) -> int:
+        return max(0, self.quantity - int(self.returned_quantity))
+
+
+class SaleReturn(models.Model):
+    sale = models.ForeignKey(Sale, on_delete=models.CASCADE, related_name="returns")
+    processed_by = models.ForeignKey(
+        "duka.User",
+        on_delete=models.PROTECT,
+        related_name="processed_returns",
+    )
+    notes = models.CharField(max_length=255, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self) -> str:
+        return f"Return for {self.sale.receipt_number}"
+
+
+class SaleReturnItem(models.Model):
+    sale_return = models.ForeignKey(SaleReturn, on_delete=models.CASCADE, related_name="items")
+    sale_item = models.ForeignKey(SaleItem, on_delete=models.PROTECT, related_name="return_items")
+    quantity = models.PositiveIntegerField()
+
+    def __str__(self) -> str:
+        return f"Return {self.quantity} x {self.sale_item.product.name}"
+
+
+class MpesaPayment(models.Model):
+    STATUS_PENDING = "pending"
+    STATUS_SUCCESS = "success"
+    STATUS_FAILED = "failed"
+    STATUS_CHOICES = [
+        (STATUS_PENDING, "Pending"),
+        (STATUS_SUCCESS, "Success"),
+        (STATUS_FAILED, "Failed"),
+    ]
+
+    checkout_request_id = models.CharField(max_length=100, unique=True, blank=True)
+    merchant_request_id = models.CharField(max_length=100, blank=True)
+    phone = models.CharField(max_length=20)
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_PENDING)
+    result_desc = models.CharField(max_length=255, blank=True)
+    mpesa_receipt = models.CharField(max_length=100, blank=True)
+    cart_payload = models.JSONField(default=dict)
+    cashier = models.ForeignKey("duka.User", on_delete=models.PROTECT, related_name="mpesa_payments")
+    sale = models.OneToOneField(
+        Sale,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="mpesa_payment",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self) -> str:
+        return f"M-Pesa {self.checkout_request_id or self.pk} ({self.status})"

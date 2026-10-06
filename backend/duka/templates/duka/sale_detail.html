@@ -2,28 +2,61 @@
 
 {% block title %}Receipt {{ sale.receipt_number }} • MYDUKA{% endblock %}
 
+{% block head %}
+<style>
+  @media print {
+    nav, .no-print, .alert { display: none !important; }
+    body { background: #fff !important; }
+    main.container { max-width: 80mm; padding: 0; margin: 0; }
+    .receipt-thermal {
+      font-family: "Courier New", Courier, monospace;
+      font-size: 12px;
+      width: 80mm;
+    }
+    .receipt-thermal table { width: 100%; }
+    .card { border: none !important; box-shadow: none !important; }
+  }
+  .receipt-thermal { font-family: "Courier New", Courier, monospace; }
+</style>
+{% endblock %}
+
 {% block content %}
-  <div class="d-flex justify-content-between align-items-center mb-3">
+  <div class="d-flex justify-content-between align-items-center mb-3 no-print">
     <div>
-      <h1 class="h5 mb-1">Receipt {{ sale.receipt_number }}</h1>
+      <h1 class="h5 mb-1">Receipt {{ sale.receipt_number }}
+        {% if sale.status == "voided" %}
+          <span class="badge text-bg-danger">Voided</span>
+        {% endif %}
+      </h1>
       <div class="text-muted small">
         Cashier: {{ sale.cashier.username }} • {{ sale.created_at|date:"Y-m-d H:i" }}
       </div>
     </div>
-    <div class="d-flex gap-2">
+    <div class="d-flex gap-2 flex-wrap">
       <a href="{% url 'sales_history' %}" class="btn btn-sm btn-outline-secondary">Back to sales</a>
       <button class="btn btn-sm btn-outline-primary" onclick="window.print()">Print</button>
+      {% if can_void %}
+        <form method="post" action="{% url 'sale_void' sale.id %}" onsubmit="return confirm('Void this sale and restore stock?');">
+          {% csrf_token %}
+          <button class="btn btn-sm btn-outline-danger" type="submit">Void sale</button>
+        </form>
+      {% endif %}
     </div>
   </div>
 
-  <div class="card shadow-sm">
+  <div class="card shadow-sm receipt-thermal">
     <div class="card-body">
+      <div class="text-center mb-2">
+        <div class="fw-bold">{{ shop.shop_name }}</div>
+        <div class="small">{{ sale.receipt_number }}</div>
+        <div class="small">{{ sale.created_at|date:"Y-m-d H:i" }}</div>
+      </div>
+
       <div class="table-responsive mb-3">
-        <table class="table table-sm align-middle">
+        <table class="table table-sm align-middle mb-0">
           <thead>
             <tr>
               <th>Item</th>
-              <th>Barcode</th>
               <th class="text-end">Qty</th>
               <th class="text-end">Price</th>
               <th class="text-end">Subtotal</th>
@@ -33,7 +66,6 @@
             {% for item in items %}
               <tr>
                 <td>{{ item.product.name }}</td>
-                <td>{{ item.product.barcode }}</td>
                 <td class="text-end">{{ item.quantity }}</td>
                 <td class="text-end">{{ item.unit_price }}</td>
                 <td class="text-end">{{ item.subtotal }}</td>
@@ -43,20 +75,74 @@
         </table>
       </div>
 
-      <div class="row">
-        <div class="col-md-6">
-          <div class="small text-muted">
-            Payment: {{ sale.payment_method|title }}<br />
-            Paid: KES {{ sale.amount_paid }}<br />
-            Change: KES {{ sale.change_given }}
-          </div>
-        </div>
-        <div class="col-md-6 text-end">
-          <div class="h5 mb-0">Total: KES {{ sale.total_amount }}</div>
-        </div>
+      <div class="small">
+        <div class="d-flex justify-content-between"><span>Subtotal</span><span>{{ shop.currency_label }} {{ sale.subtotal_before_tax }}</span></div>
+        <div class="d-flex justify-content-between"><span>Discount</span><span>{{ shop.currency_label }} {{ sale.discount_amount }}</span></div>
+        <div class="d-flex justify-content-between"><span>VAT</span><span>{{ shop.currency_label }} {{ sale.vat_amount }}</span></div>
+        <div class="d-flex justify-content-between fw-bold"><span>Total</span><span>{{ shop.currency_label }} {{ sale.total_amount }}</span></div>
+        <div class="d-flex justify-content-between"><span>Paid ({{ sale.payment_method }})</span><span>{{ shop.currency_label }} {{ sale.amount_paid }}</span></div>
+        <div class="d-flex justify-content-between"><span>Change</span><span>{{ shop.currency_label }} {{ sale.change_given }}</span></div>
+        {% if sale.mpesa_receipt %}
+          <div class="d-flex justify-content-between"><span>M-Pesa receipt</span><span>{{ sale.mpesa_receipt }}</span></div>
+        {% endif %}
       </div>
+      {% if shop.receipt_footer %}
+        <div class="text-center small mt-3">{{ shop.receipt_footer }}</div>
+      {% endif %}
     </div>
   </div>
+
+  {% if can_return %}
+    <div class="card shadow-sm mt-3 no-print">
+      <div class="card-body">
+        <h2 class="h6">Partial return</h2>
+        <form method="post" action="{% url 'sale_return' sale.id %}">
+          {% csrf_token %}
+          <div class="table-responsive">
+            <table class="table table-sm">
+              <thead>
+                <tr>
+                  <th>Item</th>
+                  <th class="text-end">Sold</th>
+                  <th class="text-end">Already returned</th>
+                  <th class="text-end">Return qty</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for item in items %}
+                  <tr>
+                    <td>{{ item.product.name }}</td>
+                    <td class="text-end">{{ item.quantity }}</td>
+                    <td class="text-end">{{ item.returned_quantity }}</td>
+                    <td class="text-end" style="width: 100px;">
+                      <input
+                        class="form-control form-control-sm text-end"
+                        type="number"
+                        min="0"
+                        max="{{ item.returnable_quantity }}"
+                        name="qty_{{ item.id }}"
+                        value="0"
+                        {% if item.returnable_quantity == 0 %}disabled{% endif %}
+                      />
+                    </td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+          <button class="btn btn-sm btn-warning" type="submit">Process return</button>
+        </form>
+      </div>
+    </div>
+  {% endif %}
 {% endblock %}
 
-
+{% block scripts %}
+  {% if auto_print %}
+    <script>
+      window.addEventListener("load", () => {
+        setTimeout(() => window.print(), 300);
+      });
+    </script>
+  {% endif %}
+{% endblock %}

@@ -23,9 +23,17 @@ From the project root:
 
 Create the PostgreSQL database defined by `DB_NAME` (for example `myduka_db`).
 
-## 4) Install dependencies
+## 4) Install dependencies (guided script)
 
-From project root:
+From project root (recommended):
+
+```powershell
+.\scripts\setup_shop.ps1
+```
+
+This creates `.venv`, installs requirements, copies `.env` if missing, runs `migrate`, `sync_role_groups`, and `collectstatic`. Use `-SkipCollectStatic` for local DEBUG work, or `-NonInteractive` to skip prompts.
+
+Manual equivalent:
 
 ```powershell
 python -m venv .venv
@@ -33,9 +41,16 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
-## 5) Apply schema and create admin account
+## 5) Create admin account
 
-From `backend`:
+If you used `setup_shop.ps1`, migrations and role groups are already applied. From `backend`:
+
+```powershell
+cd backend
+..\.venv\Scripts\python.exe manage.py createsuperuser
+```
+
+Or, if setting up manually:
 
 ```powershell
 cd backend
@@ -89,18 +104,28 @@ Use this exact flow after setup, before handing the system to the owner:
    - At least 1 stock entry exists for a test product
 4. Log in as cashier and open `/pos/`:
    - Search or scan a valid barcode
-   - Add item to cart
-   - Complete one cash sale
+   - Add item to cart (confirm low-stock banner if reorder level is high)
+   - Apply a small discount if desired
+   - Complete one cash sale (receipt print window should open)
 5. Verify generated records:
    - Sale appears in `/sales/`
-   - Sale detail opens and shows line items + totals
-   - Admin `Sale` and `SaleItem` records match the receipt
-6. Permission checks:
+   - Sale detail opens and shows line items + totals + VAT/discount
+   - Same-day void restores stock; partial return restores selected qty
+6. Stock manager:
+   - Log in as `stock_manager` → lands on `/stock/`
+   - Receive stock for a product without using Django Admin
+7. Permission checks:
    - Cashier cannot access owner dashboard (`/dashboard/`)
-   - Owner can access dashboard and view totals
-7. Logout/login sanity:
+   - Owner can access dashboard, charts, and CSV export
+8. Logout/login sanity:
    - Logout works from owner and cashier sessions
    - Wrong password rejects login correctly
+9. Automated tests (on the install PC or your laptop):
+
+```powershell
+cd backend
+..\.venv\Scripts\python.exe manage.py test duka
+```
 
 Sign-off rule: hand over only when all steps above pass.
 
@@ -110,8 +135,9 @@ Sign-off rule: hand over only when all steps above pass.
 - Strong `DJANGO_SECRET_KEY`
 - Strong DB password
 - Restrict `DJANGO_ALLOWED_HOSTS` (include every hostname or LAN IP used in the browser, comma-separated)
-- Optional: HTTPS via reverse proxy on the LAN (not covered here)
-- **Windows PC deployment (no daily `runserver`) and database backups:** see sections **12** and **13**.
+- If using Cloudflare Tunnel for M-Pesa, also set `DJANGO_CSRF_TRUSTED_ORIGINS` and include the tunnel hostname in `DJANGO_ALLOWED_HOSTS` (see section **14**)
+- LAN HTTP-only is fine for cash-only tills; **M-Pesa STK requires a public HTTPS callback** (Cloudflare Tunnel)
+- **Windows PC deployment (no daily `runserver`) and database backups:** see sections **12** and **13**
 
 ## 11) Common issues
 
@@ -214,3 +240,95 @@ pg_restore -h localhost -p 5432 -U your_user -d myduka_db --clean --if-exists pa
 ```
 
 Use the same `DB_*` credentials as in `.env`. Test restores on a **copy** before relying on them after an incident.
+
+### 13.6 Restore drill (do this once after first install)
+
+1. Take a backup with `.\scripts\backup_postgres.ps1`.
+2. Create a temporary database (e.g. `myduka_restore_test`).
+3. Restore the dump into that database with `pg_restore`.
+4. Point a throwaway `.env` / settings at the test DB and confirm you can open Admin and see sales.
+5. Drop the test database. Document the date of the successful drill for the shop owner.
+
+## 14) Cloudflare Tunnel (public HTTPS for M-Pesa callbacks)
+
+Safaricom must POST to a **public HTTPS** URL. A shop PC on LAN alone cannot receive STK callbacks. Use [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-apps/) (`cloudflared`).
+
+### 14.1 Quick path (temporary URL for sandbox testing)
+
+1. Install `cloudflared` for Windows.
+2. With Waitress listening on `127.0.0.1:8000` (or your `DJANGO_PORT`):
+
+```powershell
+cloudflared tunnel --url http://127.0.0.1:8000
+```
+
+3. Copy the printed `https://….trycloudflare.com` URL.
+4. In `.env`:
+
+```text
+DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1,….trycloudflare.com
+DJANGO_CSRF_TRUSTED_ORIGINS=https://….trycloudflare.com
+MPESA_CALLBACK_URL=https://….trycloudflare.com/api/mpesa/callback/
+```
+
+5. Restart Waitress after changing `.env`.
+
+### 14.2 Named tunnel + NSSM (production shop)
+
+1. Create a Cloudflare account and a named tunnel pointing to `http://127.0.0.1:8000`.
+2. Install `cloudflared` as a Windows service (or via NSSM) with **Startup type Automatic**, same as MyDuka.
+3. Put the stable hostname into `DJANGO_ALLOWED_HOSTS`, `DJANGO_CSRF_TRUSTED_ORIGINS`, and `MPESA_CALLBACK_URL`.
+4. Register that same callback URL in the shop’s Daraja app.
+
+Django already trusts `X-Forwarded-Proto: https` via `SECURE_PROXY_SSL_HEADER`.
+
+## 15) M-Pesa Daraja STK (per shop)
+
+### 15.1 Whose credentials?
+
+| Stage | Credentials |
+|-------|-------------|
+| Your sandbox testing | Your Daraja Sandbox app |
+| Production shop | **That shop’s** Till or Paybill + their Daraja Consumer Key/Secret + Passkey |
+
+Do not reuse one production shortcode across unrelated shops.
+
+### 15.2 `.env` keys
+
+```text
+MPESA_ENVIRONMENT=sandbox
+MPESA_CONSUMER_KEY=...
+MPESA_CONSUMER_SECRET=...
+MPESA_SHORTCODE=...
+MPESA_PASSKEY=...
+MPESA_CALLBACK_URL=https://your-tunnel-host/api/mpesa/callback/
+MPESA_TRANSACTION_TYPE=CustomerBuyGoodsOnline
+```
+
+Use `CustomerPayBillOnline` for Paybill shortcodes.
+
+### 15.3 POS behaviour
+
+1. Cashier selects **M-Pesa**, enters customer phone (`2547…` or `07…`).
+2. App sends STK Push; customer enters PIN.
+3. Safaricom hits `/api/mpesa/callback/`; POS polls until success/fail.
+4. On success a `Sale` is created and the receipt print window opens.
+
+If `MPESA_*` is incomplete, STK is disabled (POS shows a warning). Cash and card labels still work; card is recording-only (no terminal integration).
+
+### 15.4 Shop onboarding checklist
+
+1. Shop registers Till/Paybill with Safaricom.
+2. Create Daraja app for that shortcode; note Key, Secret, Passkey.
+3. Install Cloudflare Tunnel (section 14); set callback URL in Daraja and `.env`.
+4. Restart Waitress; run one sandbox or KES 1 live test sale.
+5. Confirm `MpesaPayment` and `Sale` rows and stock decrement.
+
+## 16) Shop settings (VAT / receipt)
+
+In Django Admin → **Shop settings**:
+
+- Shop name (printed on receipts)
+- VAT percent (applied at checkout)
+- Currency label (default KES)
+- Receipt footer text

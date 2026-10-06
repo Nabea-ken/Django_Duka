@@ -3,45 +3,45 @@
 {% block title %}Sales • MYDUKA{% endblock %}
 
 {% block content %}
-  <div class="d-flex justify-content-between align-items-center mb-3">
-    <h1 class="h4 mb-0">Sales history</h1>
-    <a href="{% url 'pos' %}" class="btn btn-sm btn-primary">Go to POS</a>
-  </div>
-
-  {% if sales %}
-    <div class="table-responsive">
-      <table class="table table-sm align-middle">
+  <h1 class="h4 mb-3">Sales history</h1>
+  <div class="card shadow-sm">
+    <div class="card-body table-responsive">
+      <table class="table table-sm align-middle mb-0">
         <thead>
           <tr>
             <th>Receipt</th>
             <th>Cashier</th>
             <th>Payment</th>
-            <th class="text-end">Total (KES)</th>
+            <th>Status</th>
+            <th class="text-end">Total</th>
             <th>When</th>
-            <th></th>
           </tr>
         </thead>
         <tbody>
           {% for sale in sales %}
             <tr>
-              <td>{{ sale.receipt_number }}</td>
+              <td>
+                <a href="{% url 'sale_detail' sale.id %}">{{ sale.receipt_number }}</a>
+              </td>
               <td>{{ sale.cashier.username }}</td>
-              <td>{{ sale.payment_method|title }}</td>
+              <td>{{ sale.payment_method }}</td>
+              <td>
+                {% if sale.status == "voided" %}
+                  <span class="badge text-bg-danger">Voided</span>
+                {% else %}
+                  <span class="badge text-bg-success">Completed</span>
+                {% endif %}
+              </td>
               <td class="text-end">{{ sale.total_amount }}</td>
               <td>{{ sale.created_at|date:"Y-m-d H:i" }}</td>
-              <td class="text-end">
-                <a href="{% url 'sale_detail' sale.id %}" class="btn btn-sm btn-outline-secondary">
-                  View
-                </a>
-              </td>
+            </tr>
+          {% empty %}
+            <tr>
+              <td colspan="6" class="text-muted">No sales yet.</td>
             </tr>
           {% endfor %}
         </tbody>
       </table>
     </div>
-  {% else %}
-    <p class="text-muted">No sales yet.</p>
-  {% endif %}
+  </div>
 {% endblock %}
-
-
