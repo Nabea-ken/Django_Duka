@@ -2,6 +2,15 @@
 
 Point-of-sale and stock management app for small shops, built with Django.
 
+## Documentation
+
+| Path | Audience |
+|------|----------|
+| **[docs/README.md](docs/README.md)** | Index (start here) |
+| [docs/for-shop/](docs/for-shop/) | Owner, cashier, stock training |
+| [docs/for-developers/](docs/for-developers/) | Architecture, domain, payments, contributing |
+| [SETUP_SHOP_OWNER.md](SETUP_SHOP_OWNER.md) | Windows install, Waitress, backups, M-Pesa tunnel |
+
 ## Current state
 
 Core flows are usable and being hardened toward shop-ready installs:
@@ -33,6 +42,7 @@ Core flows are usable and being hardened toward shop-ready installs:
 - `scripts/backup_postgres.ps1` - PostgreSQL backup helper (reads `.env`)
 - `.env.example` - Environment variable template
 - `SETUP_SHOP_OWNER.md` - Client handover/deployment checklist (Windows production, NSSM, backups, M-Pesa tunnel)
+- `docs/` - Shop staff guides and developer docs
 
 ## Quick start (local)
 
