@@ -65,6 +65,7 @@ MIDDLEWARE = [
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
+    'duka.middleware.ShopTimezoneMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
@@ -164,6 +165,9 @@ STORAGES = {
 
 # NOTE (learning): tell Django to use our custom User model (must be set before migrations).
 AUTH_USER_MODEL = "duka.User"
+
+# Superuser bypass is limited to role=admin (see duka.auth.DukaBackend).
+AUTHENTICATION_BACKENDS = ["duka.auth.DukaBackend"]
 
 # After logout, send users back to the landing page.
 LOGOUT_REDIRECT_URL = "/"

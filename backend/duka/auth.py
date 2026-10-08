@@ -9,6 +9,7 @@ NOTE (learning):
 
 from functools import wraps
 
+from django.contrib.auth.backends import ModelBackend
 from django.contrib.auth.models import Group, Permission
 from django.contrib.auth.views import redirect_to_login
 from django.http import HttpRequest, HttpResponse
@@ -22,39 +23,16 @@ ROLE_GROUP_MAP = {
     models.User.ROLE_STOCK_MANAGER: "Stock Manager",
 }
 
+# Owner receives every duka permission at sync time (see ensure_groups_and_permissions).
+# Cashier has no Admin permissions; stock managers only see catalog/stock in Admin.
 GROUP_PERMISSION_CODENAMES = {
-    "Owner": [
-        # Full Duka model access in admin.
-        "add_user",
-        "change_user",
-        "delete_user",
-        "view_user",
-        "add_category",
-        "change_category",
-        "delete_category",
-        "view_category",
-        "add_product",
-        "change_product",
-        "delete_product",
-        "view_product",
-        "add_stockentry",
-        "change_stockentry",
-        "delete_stockentry",
-        "view_stockentry",
-        "add_sale",
-        "change_sale",
-        "delete_sale",
-        "view_sale",
-        "add_saleitem",
-        "change_saleitem",
-        "delete_saleitem",
-        "view_saleitem",
-    ],
+    "Owner": None,  # None means all permissions on the duka app.
     "Cashier": [],
     "Stock Manager": [
         "view_stockentry",
         "add_stockentry",
         "change_stockentry",
+        "view_stockadjustment",
         "view_product",
         "view_category",
     ],
@@ -63,17 +41,52 @@ GROUP_PERMISSION_CODENAMES = {
 MANAGED_GROUP_NAMES = set(GROUP_PERMISSION_CODENAMES.keys())
 
 
+class DukaBackend(ModelBackend):
+    """
+    Login and permissions.
+
+    Django treats every superuser as having all permissions. Here that bypass
+    applies only when role is admin, so a stock manager or cashier cannot edit
+    the owner just because Superuser status was left on.
+    """
+
+    def _admin_superuser(self, user_obj) -> bool:
+        return bool(
+            getattr(user_obj, "is_superuser", False)
+            and getattr(user_obj, "role", None) == "admin"
+        )
+
+    def _get_permissions(self, user_obj, obj, from_name):
+        if self._admin_superuser(user_obj) or not getattr(user_obj, "is_superuser", False):
+            return super()._get_permissions(user_obj, obj, from_name)
+
+        if not user_obj.is_active or user_obj.is_anonymous or obj is not None:
+            return set()
+
+        perm_cache_name = "_limited_%s_perm_cache" % from_name
+        if not hasattr(user_obj, perm_cache_name):
+            perms = getattr(self, "_get_%s_permissions" % from_name)(user_obj)
+            perms = perms.values_list("content_type__app_label", "codename").order_by()
+            setattr(
+                user_obj,
+                perm_cache_name,
+                {"%s.%s" % (ct, name) for ct, name in perms},
+            )
+        return getattr(user_obj, perm_cache_name)
+
+
 def ensure_groups_and_permissions() -> None:
     """
     Ensure our role-mapped groups exist and carry the expected permissions.
     """
 
+    all_duka_perms = Permission.objects.filter(content_type__app_label="duka")
     for group_name, permission_codenames in GROUP_PERMISSION_CODENAMES.items():
         group, _ = Group.objects.get_or_create(name=group_name)
-        perms = Permission.objects.filter(
-            content_type__app_label="duka",
-            codename__in=permission_codenames,
-        )
+        if permission_codenames is None:
+            group.permissions.set(all_duka_perms)
+            continue
+        perms = all_duka_perms.filter(codename__in=permission_codenames)
         group.permissions.set(perms)
 
 

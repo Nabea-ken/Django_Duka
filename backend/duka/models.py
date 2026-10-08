@@ -4,7 +4,7 @@ Database models for MYDUKA (Django rewrite).
 
 from decimal import Decimal
 
-from django.contrib.auth.models import AbstractUser
+from django.contrib.auth.models import AbstractUser, _user_has_module_perms, _user_has_perm
 from django.db import models
 from django.db.models import Sum
 
@@ -27,14 +27,38 @@ class User(AbstractUser):
         help_text="Controls what this user is allowed to do.",
     )
 
+    def has_perm(self, perm, obj=None):
+        # Superuser bypass is only for the admin role. A cashier or stock
+        # manager with the checkbox on must not be able to edit the owner.
+        if self.is_active and self.is_superuser and self.role == self.ROLE_ADMIN:
+            return True
+        return _user_has_perm(self, perm, obj)
+
+    def has_module_perms(self, app_label):
+        if self.is_active and self.is_superuser and self.role == self.ROLE_ADMIN:
+            return True
+        return _user_has_module_perms(self, app_label)
+
 
 class ShopSettings(models.Model):
     """Singleton-style shop configuration (use get_solo())."""
 
     shop_name = models.CharField(max_length=200, default="MYDUKA")
+    phone = models.CharField(max_length=30, blank=True)
+    address = models.CharField(max_length=255, blank=True)
+    till_number = models.CharField(max_length=30, blank=True, help_text="Till or Paybill printed on receipts.")
     vat_percent = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal("0.00"))
     currency_label = models.CharField(max_length=10, default="KES")
     receipt_footer = models.CharField(max_length=255, blank=True, default="Thank you for shopping with us!")
+    timezone = models.CharField(
+        max_length=64,
+        default="Africa/Nairobi",
+        help_text="IANA timezone used for “today” on the dashboard and same-day voids.",
+    )
+    allow_cashier_void = models.BooleanField(
+        default=True,
+        help_text="When off, only an admin can void a same-day sale.",
+    )
 
     class Meta:
         verbose_name = "Shop settings"

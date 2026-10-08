@@ -1,20 +1,32 @@
-from django.contrib import admin
+from django.contrib import admin, messages
 from django.contrib.auth.admin import UserAdmin as DjangoUserAdmin
 from django.contrib.auth.models import Permission
 from django.utils.html import format_html, format_html_join
 
 from . import models
+from .auth import sync_user_role_group
 
 
 @admin.register(models.User)
 class UserAdmin(DjangoUserAdmin):
-    list_display = ("username", "email", "role", "is_active", "is_staff")
+    list_display = ("username", "email", "role", "is_active", "is_staff", "is_superuser")
     search_fields = ("username", "email")
-    list_filter = ("role", "is_active", "is_staff")
+    list_filter = ("role", "is_active", "is_staff", "is_superuser")
     readonly_fields = ("effective_permissions_preview",)
 
     fieldsets = DjangoUserAdmin.fieldsets + (
-        ("Role", {"fields": ("role",)}),
+        (
+            "Role",
+            {
+                "fields": ("role",),
+                "description": (
+                    "Role chooses the managed group (Owner, Cashier, or Stock Manager). "
+                    "Saving this form always resets those three groups to match the role. "
+                    "Staff status lets someone open Admin. Superuser status only works "
+                    "together with the admin role; it is turned off for cashiers and stock managers."
+                ),
+            },
+        ),
         (
             "Effective access preview",
             {
@@ -23,6 +35,91 @@ class UserAdmin(DjangoUserAdmin):
             },
         ),
     )
+    add_fieldsets = DjangoUserAdmin.add_fieldsets + (
+        ("Role", {"fields": ("role", "is_staff")}),
+    )
+
+    def _can_manage_accounts(self, request):
+        user = request.user
+        return bool(
+            user.is_active
+            and user.is_staff
+            and getattr(user, "role", None) == models.User.ROLE_ADMIN
+        )
+
+    def has_module_permission(self, request):
+        return self._can_manage_accounts(request)
+
+    def has_view_permission(self, request, obj=None):
+        return self._can_manage_accounts(request)
+
+    def has_add_permission(self, request):
+        return self._can_manage_accounts(request)
+
+    def has_change_permission(self, request, obj=None):
+        return self._can_manage_accounts(request)
+
+    def has_delete_permission(self, request, obj=None):
+        return self._can_manage_accounts(request)
+
+    def get_fieldsets(self, request, obj=None):
+        fieldsets = super().get_fieldsets(request, obj)
+        actor = request.user
+        if actor.is_superuser and getattr(actor, "role", None) == models.User.ROLE_ADMIN:
+            return fieldsets
+        hidden = {"groups", "user_permissions"}
+        visible = []
+        for name, options in fieldsets:
+            fields = tuple(field for field in options.get("fields", ()) if field not in hidden)
+            if not fields:
+                continue
+            visible.append((name, {**options, "fields": fields}))
+        return visible
+
+    def save_model(self, request, obj, form, change):
+        if change and obj.pk == request.user.pk:
+            previous = models.User.objects.get(pk=obj.pk)
+            kept = []
+            if previous.is_superuser and not obj.is_superuser:
+                if not models.User.objects.filter(
+                    is_active=True,
+                    is_superuser=True,
+                    role=models.User.ROLE_ADMIN,
+                ).exclude(pk=obj.pk).exists():
+                    obj.is_superuser = True
+                    kept.append("superuser status")
+            if previous.is_staff and not obj.is_staff:
+                if not models.User.objects.filter(is_active=True, is_staff=True).exclude(pk=obj.pk).exists():
+                    obj.is_staff = True
+                    kept.append("staff status")
+            if previous.role == models.User.ROLE_ADMIN and obj.role != models.User.ROLE_ADMIN:
+                if not models.User.objects.filter(
+                    is_active=True,
+                    is_staff=True,
+                    role=models.User.ROLE_ADMIN,
+                ).exclude(pk=obj.pk).exists():
+                    obj.role = models.User.ROLE_ADMIN
+                    kept.append("admin role")
+            if kept:
+                messages.warning(
+                    request,
+                    "Kept your own "
+                    + ", ".join(kept)
+                    + " so this shop is not locked out of Admin.",
+                )
+        if obj.role != models.User.ROLE_ADMIN and obj.is_superuser:
+            obj.is_superuser = False
+            messages.warning(
+                request,
+                "Superuser status was turned off. Only the admin role can be a superuser.",
+            )
+        super().save_model(request, obj, form, change)
+
+    def save_related(self, request, form, formsets, change):
+        super().save_related(request, form, formsets, change)
+        # Admin writes Groups after User.save(), which can wipe the role signal.
+        # Re-apply the managed group so Role stays the source of truth.
+        sync_user_role_group(form.instance)
 
     def effective_permissions_preview(self, obj):
         if not obj:
@@ -75,7 +172,18 @@ class UserAdmin(DjangoUserAdmin):
 
 @admin.register(models.ShopSettings)
 class ShopSettingsAdmin(admin.ModelAdmin):
-    list_display = ("shop_name", "vat_percent", "currency_label")
+    list_display = ("shop_name", "phone", "till_number", "timezone", "vat_percent", "allow_cashier_void")
+    fields = (
+        "shop_name",
+        "phone",
+        "address",
+        "till_number",
+        "vat_percent",
+        "currency_label",
+        "receipt_footer",
+        "timezone",
+        "allow_cashier_void",
+    )
 
     def has_add_permission(self, request):
         return not models.ShopSettings.objects.exists()

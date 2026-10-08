@@ -57,6 +57,139 @@ class RoleAccessTests(BaseDukaTestCase):
         self.assertEqual(res.status_code, 200)
 
 
+class UserAdminGroupSyncTests(BaseDukaTestCase):
+    def test_saving_user_restores_group_from_role(self):
+        self.admin.is_superuser = True
+        self.admin.is_staff = True
+        self.admin.role = models.User.ROLE_ADMIN
+        self.admin.save()
+
+        self.cashier.role = models.User.ROLE_ADMIN
+        self.cashier.is_staff = True
+        self.cashier.save()
+        self.cashier.groups.clear()
+
+        self.client.login(username="owner", password="pass12345")
+        url = reverse("admin:duka_user_change", args=[self.cashier.pk])
+        response = self.client.post(
+            url,
+            {
+                "username": self.cashier.username,
+                "first_name": "A",
+                "last_name": "Cashier",
+                "email": "",
+                "role": models.User.ROLE_CASHIER,
+                "is_active": "on",
+                "date_joined_0": "2026-01-01",
+                "date_joined_1": "00:00:00",
+                # Groups left empty on purpose — Admin used to wipe the role group.
+                "groups": [],
+            },
+        )
+        self.assertEqual(response.status_code, 302, response.content[:500] if hasattr(response, "content") else response)
+        self.cashier.refresh_from_db()
+        self.assertEqual(self.cashier.role, models.User.ROLE_CASHIER)
+        self.assertTrue(self.cashier.groups.filter(name="Cashier").exists())
+        self.assertFalse(self.cashier.groups.filter(name="Owner").exists())
+
+    def test_owner_group_includes_newer_models(self):
+        from django.contrib.auth.models import Group
+
+        from .auth import ensure_groups_and_permissions
+
+        ensure_groups_and_permissions()
+        owner = Group.objects.get(name="Owner")
+        codenames = set(owner.permissions.values_list("codename", flat=True))
+        self.assertIn("view_shopsettings", codenames)
+        self.assertIn("view_mpesapayment", codenames)
+        self.assertIn("view_stockadjustment", codenames)
+
+    def test_last_superuser_cannot_demote_self(self):
+        self.admin.is_superuser = True
+        self.admin.is_staff = True
+        self.admin.role = models.User.ROLE_ADMIN
+        self.admin.save()
+        self.client.login(username="owner", password="pass12345")
+        url = reverse("admin:duka_user_change", args=[self.admin.pk])
+        response = self.client.post(
+            url,
+            {
+                "username": self.admin.username,
+                "email": "",
+                "role": models.User.ROLE_CASHIER,
+                "date_joined_0": "2026-01-01",
+                "date_joined_1": "00:00:00",
+                "is_active": "on",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        self.admin.refresh_from_db()
+        self.assertTrue(self.admin.is_superuser)
+        self.assertTrue(self.admin.is_staff)
+        self.assertEqual(self.admin.role, models.User.ROLE_ADMIN)
+        self.assertTrue(self.admin.groups.filter(name="Owner").exists())
+
+    def test_stock_manager_superuser_cannot_edit_owner(self):
+        self.admin.is_superuser = True
+        self.admin.is_staff = True
+        self.admin.role = models.User.ROLE_ADMIN
+        self.admin.save()
+
+        self.stock_user.is_staff = True
+        self.stock_user.is_superuser = True
+        self.stock_user.role = models.User.ROLE_STOCK_MANAGER
+        self.stock_user.save()
+
+        self.assertFalse(self.stock_user.has_perm("duka.change_user"))
+        self.assertTrue(self.stock_user.has_perm("duka.view_product"))
+
+        self.client.login(username="stock1", password="pass12345")
+        res = self.client.get(reverse("admin:duka_user_change", args=[self.admin.pk]))
+        self.assertEqual(res.status_code, 403)
+        res = self.client.post(
+            reverse("admin:duka_user_change", args=[self.admin.pk]),
+            {
+                "username": self.admin.username,
+                "email": "",
+                "role": models.User.ROLE_ADMIN,
+                "is_active": "on",
+                "is_staff": "on",
+                "date_joined_0": "2026-01-01",
+                "date_joined_1": "00:00:00",
+            },
+        )
+        self.assertEqual(res.status_code, 403)
+        self.admin.refresh_from_db()
+        self.assertTrue(self.admin.is_superuser)
+
+    def test_saving_stock_manager_clears_superuser(self):
+        self.admin.is_superuser = True
+        self.admin.is_staff = True
+        self.admin.save()
+        self.stock_user.is_staff = True
+        self.stock_user.role = models.User.ROLE_STOCK_MANAGER
+        self.stock_user.save()
+
+        self.client.login(username="owner", password="pass12345")
+        response = self.client.post(
+            reverse("admin:duka_user_change", args=[self.stock_user.pk]),
+            {
+                "username": self.stock_user.username,
+                "email": "",
+                "role": models.User.ROLE_STOCK_MANAGER,
+                "is_active": "on",
+                "is_staff": "on",
+                "is_superuser": "on",
+                "date_joined_0": "2026-01-01",
+                "date_joined_1": "00:00:00",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        self.stock_user.refresh_from_db()
+        self.assertFalse(self.stock_user.is_superuser)
+        self.assertEqual(self.stock_user.role, models.User.ROLE_STOCK_MANAGER)
+
+
 class ProductApiTests(BaseDukaTestCase):
     def test_lookup_by_barcode(self):
         self.client.login(username="cashier1", password="pass12345")
@@ -164,6 +297,25 @@ class VoidReturnStockTests(BaseDukaTestCase):
         self.assertEqual(sale.status, models.Sale.STATUS_VOIDED)
         self.assertEqual(self.product.available_stock(), 20)
 
+    def test_cashier_void_blocked_when_disabled(self):
+        shop = models.ShopSettings.get_solo()
+        shop.allow_cashier_void = False
+        shop.save()
+        sale = self._make_sale()
+        self.client.login(username="cashier1", password="pass12345")
+        res = self.client.post(reverse("sale_void", args=[sale.id]))
+        self.assertEqual(res.status_code, 302)
+        sale.refresh_from_db()
+        self.assertEqual(sale.status, models.Sale.STATUS_COMPLETED)
+        self.assertEqual(self.product.available_stock(), 17)
+
+        self.client.login(username="owner", password="pass12345")
+        res = self.client.post(reverse("sale_void", args=[sale.id]))
+        self.assertEqual(res.status_code, 302)
+        sale.refresh_from_db()
+        self.assertEqual(sale.status, models.Sale.STATUS_VOIDED)
+        self.assertEqual(self.product.available_stock(), 20)
+
     def test_partial_return_restores_stock(self):
         sale = self._make_sale()
         item = sale.items.get()
@@ -174,6 +326,24 @@ class VoidReturnStockTests(BaseDukaTestCase):
         )
         self.assertEqual(res.status_code, 302)
         self.assertEqual(self.product.available_stock(), 18)
+
+
+class DashboardActivityTests(BaseDukaTestCase):
+    def test_dashboard_lists_stock_receipt_from_stock_manager(self):
+        self.admin.is_staff = True
+        self.admin.role = models.User.ROLE_ADMIN
+        self.admin.save()
+        models.StockEntry.objects.create(
+            product=self.product,
+            quantity=4,
+            received_by=self.stock_user,
+        )
+        self.client.login(username="owner", password="pass12345")
+        res = self.client.get(reverse("dashboard"))
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "Recent stock receipts")
+        self.assertContains(res, self.product.name)
+        self.assertContains(res, "stock1")
 
 
 class StockUiTests(BaseDukaTestCase):

@@ -137,6 +137,71 @@
     </div>
   </div>
 
+  <div class="row g-3 mb-3">
+    <div class="col-lg-6">
+      <div class="card shadow-sm h-100">
+        <div class="card-body">
+          <h2 class="h6">Recent sales</h2>
+          {% if recent_sales %}
+            <table class="table table-sm mb-0">
+              <thead>
+                <tr>
+                  <th>Receipt</th>
+                  <th>Cashier</th>
+                  <th class="text-end">Total</th>
+                  <th>When</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for sale in recent_sales %}
+                  <tr>
+                    <td><a href="{% url 'sale_detail' sale.id %}">{{ sale.receipt_number }}</a></td>
+                    <td>{{ sale.cashier.username }}</td>
+                    <td class="text-end">{{ sale.total_amount }}</td>
+                    <td class="small">{{ sale.created_at|date:"Y-m-d H:i" }}</td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          {% else %}
+            <div class="text-muted small">No completed sales in this range.</div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+    <div class="col-lg-6">
+      <div class="card shadow-sm h-100">
+        <div class="card-body">
+          <h2 class="h6">Recent stock receipts</h2>
+          {% if recent_stock %}
+            <table class="table table-sm mb-0">
+              <thead>
+                <tr>
+                  <th>Product</th>
+                  <th class="text-end">Qty</th>
+                  <th>Received by</th>
+                  <th>When</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for entry in recent_stock %}
+                  <tr>
+                    <td>{{ entry.product.name }}</td>
+                    <td class="text-end">+{{ entry.quantity }}</td>
+                    <td>{{ entry.received_by.username|default:"—" }}</td>
+                    <td class="small">{{ entry.created_at|date:"Y-m-d H:i" }}</td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          {% else %}
+            <div class="text-muted small">No stock receipts in this range.</div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div class="card shadow-sm">
     <div class="card-body">
       <div class="d-flex justify-content-between align-items-center mb-2">

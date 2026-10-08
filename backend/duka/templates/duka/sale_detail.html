@@ -48,6 +48,9 @@
     <div class="card-body">
       <div class="text-center mb-2">
         <div class="fw-bold">{{ shop.shop_name }}</div>
+        {% if shop.address %}<div class="small">{{ shop.address }}</div>{% endif %}
+        {% if shop.phone %}<div class="small">{{ shop.phone }}</div>{% endif %}
+        {% if shop.till_number %}<div class="small">Till: {{ shop.till_number }}</div>{% endif %}
         <div class="small">{{ sale.receipt_number }}</div>
         <div class="small">{{ sale.created_at|date:"Y-m-d H:i" }}</div>
       </div>

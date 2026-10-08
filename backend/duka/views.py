@@ -132,7 +132,7 @@ def _parse_date(value: str | None, default):
 @login_required
 @role_required(models.User.ROLE_ADMIN)
 def dashboard(request):
-    today = timezone.now().date()
+    today = timezone.localdate()
     start = _parse_date(request.GET.get("start"), today - timedelta(days=6))
     end = _parse_date(request.GET.get("end"), today)
     if start > end:
@@ -187,6 +187,15 @@ def dashboard(request):
     payment_totals = [float(row["total"] or 0) for row in by_payment]
 
     low_stock = products_below_reorder()
+    recent_sales = sales_qs.select_related("cashier").order_by("-created_at")[:15]
+    recent_stock = (
+        models.StockEntry.objects.filter(
+            created_at__date__gte=start,
+            created_at__date__lte=end,
+        )
+        .select_related("product", "received_by")
+        .order_by("-created_at")[:15]
+    )
 
     return render(
         request,
@@ -201,6 +210,8 @@ def dashboard(request):
             "by_payment": by_payment,
             "by_cashier": by_cashier,
             "low_stock": low_stock,
+            "recent_sales": recent_sales,
+            "recent_stock": recent_stock,
             "start": start,
             "end": end,
             "chart_labels_json": json.dumps(chart_labels),
@@ -215,7 +226,7 @@ def dashboard(request):
 @role_required(models.User.ROLE_ADMIN)
 @require_GET
 def dashboard_export_csv(request):
-    today = timezone.now().date()
+    today = timezone.localdate()
     start = _parse_date(request.GET.get("start"), today - timedelta(days=6))
     end = _parse_date(request.GET.get("end"), today)
     sales_qs = (
@@ -349,10 +360,14 @@ def sale_detail(request, sale_id: int):
         return HttpResponseForbidden("You cannot view this receipt.")
     items = sale.items.select_related("product").all()
     shop = models.ShopSettings.get_solo()
+    same_day = timezone.localtime(sale.created_at).date() == timezone.localdate()
+    cashier_may_void = role == models.User.ROLE_ADMIN or (
+        role == models.User.ROLE_CASHIER and shop.allow_cashier_void
+    )
     can_void = (
         sale.status == models.Sale.STATUS_COMPLETED
-        and sale.created_at.date() == timezone.now().date()
-        and role in (models.User.ROLE_ADMIN, models.User.ROLE_CASHIER)
+        and same_day
+        and cashier_may_void
     )
     can_return = sale.status == models.Sale.STATUS_COMPLETED and role in (
         models.User.ROLE_ADMIN,
@@ -380,10 +395,14 @@ def sale_void(request, sale_id: int):
     role = getattr(request.user, "role", None)
     if role == models.User.ROLE_CASHIER and sale.cashier_id != request.user.id:
         return HttpResponseForbidden("You cannot void this receipt.")
+    shop = models.ShopSettings.get_solo()
+    if role == models.User.ROLE_CASHIER and not shop.allow_cashier_void:
+        messages.error(request, "Cashiers cannot void sales. Ask the owner.")
+        return redirect("sale_detail", sale_id=sale.id)
     if sale.status != models.Sale.STATUS_COMPLETED:
         messages.error(request, "Sale is already voided.")
         return redirect("sale_detail", sale_id=sale.id)
-    if sale.created_at.date() != timezone.now().date():
+    if timezone.localtime(sale.created_at).date() != timezone.localdate():
         messages.error(request, "Only same-day sales can be voided. Use a return instead.")
         return redirect("sale_detail", sale_id=sale.id)
 
