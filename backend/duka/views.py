@@ -7,6 +7,7 @@ import json
 from datetime import datetime, timedelta
 from decimal import Decimal, InvalidOperation
 
+from django.core.paginator import Paginator
 from django.contrib import messages
 from django.contrib.auth import logout
 from django.contrib.auth.decorators import login_required
@@ -282,7 +283,31 @@ def sales_history(request):
     role = getattr(request.user, "role", None)
     if role == models.User.ROLE_CASHIER:
         qs = qs.filter(cashier=request.user)
-    return render(request, "duka/sales_history.html", {"sales": qs})
+
+    today = timezone.localdate()
+    start_raw = (request.GET.get("start") or "").strip()
+    end_raw = (request.GET.get("end") or "").strip()
+    status = (request.GET.get("status") or "").strip()
+    if start_raw:
+        qs = qs.filter(created_at__date__gte=_parse_date(start_raw, today))
+    if end_raw:
+        qs = qs.filter(created_at__date__lte=_parse_date(end_raw, today))
+    if status in (models.Sale.STATUS_COMPLETED, models.Sale.STATUS_VOIDED):
+        qs = qs.filter(status=status)
+
+    paginator = Paginator(qs, 50)
+    page_obj = paginator.get_page(request.GET.get("page") or 1)
+    return render(
+        request,
+        "duka/sales_history.html",
+        {
+            "page_obj": page_obj,
+            "sales": page_obj.object_list,
+            "start": start_raw,
+            "end": end_raw,
+            "status": status,
+        },
+    )
 
 
 @login_required
@@ -334,7 +359,10 @@ def stock_receive(request):
             expiry_date=expiry_date,
             received_by=request.user,
         )
-        messages.success(request, f"Received {quantity} × {product.name}.")
+        messages.success(
+            request,
+            f"Received {quantity} × {product.name}. Available now: {product.available_stock()}.",
+        )
         return redirect("stock_home")
     return render(request, "duka/stock_receive.html", {"products": products})
 

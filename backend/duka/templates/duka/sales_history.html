@@ -3,7 +3,28 @@
 {% block title %}Sales • MYDUKA{% endblock %}
 
 {% block content %}
-  <h1 class="h4 mb-3">Sales history</h1>
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h1 class="h4 mb-0">Sales history</h1>
+    <form class="d-flex flex-wrap gap-2 align-items-end" method="get">
+      <div>
+        <label class="form-label small mb-0">From</label>
+        <input type="date" name="start" value="{{ start }}" class="form-control form-control-sm" />
+      </div>
+      <div>
+        <label class="form-label small mb-0">To</label>
+        <input type="date" name="end" value="{{ end }}" class="form-control form-control-sm" />
+      </div>
+      <div>
+        <label class="form-label small mb-0">Status</label>
+        <select name="status" class="form-select form-select-sm">
+          <option value="" {% if not status %}selected{% endif %}>All</option>
+          <option value="completed" {% if status == "completed" %}selected{% endif %}>Completed</option>
+          <option value="voided" {% if status == "voided" %}selected{% endif %}>Voided</option>
+        </select>
+      </div>
+      <button class="btn btn-sm btn-primary" type="submit">Filter</button>
+    </form>
+  </div>
   <div class="card shadow-sm">
     <div class="card-body table-responsive">
       <table class="table table-sm align-middle mb-0">
@@ -44,4 +65,21 @@
       </table>
     </div>
   </div>
+  {% if page_obj.paginator.num_pages > 1 %}
+    <nav class="mt-3">
+      <ul class="pagination pagination-sm mb-0">
+        {% if page_obj.has_previous %}
+          <li class="page-item">
+            <a class="page-link" href="?page={{ page_obj.previous_page_number }}&start={{ start }}&end={{ end }}&status={{ status }}">Previous</a>
+          </li>
+        {% endif %}
+        <li class="page-item disabled"><span class="page-link">{{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span></li>
+        {% if page_obj.has_next %}
+          <li class="page-item">
+            <a class="page-link" href="?page={{ page_obj.next_page_number }}&start={{ start }}&end={{ end }}&status={{ status }}">Next</a>
+          </li>
+        {% endif %}
+      </ul>
+    </nav>
+  {% endif %}
 {% endblock %}

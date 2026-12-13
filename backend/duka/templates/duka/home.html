@@ -7,8 +7,7 @@
   <div>
     <!-- Hero section -->
     <section class="hero-section py-5">
-      <div class="container py-5">
-        <div class="row align-items-center g-5">
+      <div class="row align-items-center g-5">
           <!-- LEFT CONTENT -->
           <div class="col-lg-6 text-center text-lg-start">
             <span class="badge bg-success-subtle text-success mb-3 px-3 py-2">
@@ -24,20 +23,14 @@
               and grow your business with powerful insights — all in one system.
             </p>
 
-            {% if not user.is_authenticated %}
-              <div class="d-flex flex-column flex-sm-row gap-3 justify-content-center justify-content-lg-start">
-                <a href="{% url 'login' %}" class="btn btn-success btn-lg px-4">
-                  Start Now
-                </a>
-                <a href="/admin/" class="btn btn-outline-dark btn-lg px-4">
-                  Admin
-                </a>
-              </div>
-            {% else %}
-              <a href="{% url 'dashboard' %}" class="btn btn-success btn-lg px-4">
-                Go to Dashboard →
+            <div class="d-flex flex-column flex-sm-row gap-3 justify-content-center justify-content-lg-start">
+              <a href="{% url 'login' %}" class="btn btn-success btn-lg px-4">
+                Start Now
               </a>
-            {% endif %}
+              <a href="/admin/" class="btn btn-outline-dark btn-lg px-4">
+                Admin
+              </a>
+            </div>
 
             <p class="text-muted small mt-4">
               No setup fees • Works on mobile & desktop
@@ -49,12 +42,11 @@
             <img src="{% static 'images/DukaHero.png' %}" class="img-fluid hero-img" alt="Dashboard preview" />
           </div>
         </div>
-      </div>
     </section>
 
     <!-- Features Section -->
     <section class="features-section py-5">
-      <div class="container text-center">
+      <div class="text-center">
         <h2 class="fw-bold mb-3">Everything You Need to Run Your Duka</h2>
         <p class="text-muted mb-5">
           Powerful tools designed to simplify daily operations and grow your business.
@@ -96,7 +88,7 @@
 
     <!-- How It Works Section -->
     <section class="how-section py-5">
-      <div class="container text-center">
+      <div class="text-center">
         <h2 class="fw-bold mb-5">How It Works</h2>
 
         <div class="row g-4">
@@ -129,19 +121,12 @@
 
     <!-- Call-to-Action Section -->
     <section class="cta-section text-center py-5">
-      <div class="container">
+      <div>
         <h2 class="fw-bold mb-3">Ready to Grow Your Duka?</h2>
         <p class="mb-4">Start managing your business today.</p>
-
-        {% if not user.is_authenticated %}
-          <a href="{% url 'login' %}" class="btn btn-light btn-lg px-4">
-            Login to Continue
-          </a>
-        {% else %}
-          <a href="{% url 'dashboard' %}" class="btn btn-light btn-lg px-4">
-            Go to Dashboard
-          </a>
-        {% endif %}
+        <a href="{% url 'login' %}" class="btn btn-light btn-lg px-4">
+          Login to Continue
+        </a>
       </div>
     </section>
   </div>

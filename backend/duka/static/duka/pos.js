@@ -8,6 +8,24 @@ function formatMoney(value) {
   return Number(value).toFixed(2);
 }
 
+function currencyLabel() {
+  return window.MYDUKA?.currencyLabel || "KES";
+}
+
+function showScanError(message) {
+  const el = document.getElementById("scanError");
+  if (!el) return;
+  el.textContent = message;
+  el.classList.remove("d-none");
+}
+
+function clearScanError() {
+  const el = document.getElementById("scanError");
+  if (!el) return;
+  el.textContent = "";
+  el.classList.add("d-none");
+}
+
 function cartLineSubtotal() {
   return cart.reduce((sum, item) => sum + item.subtotal, 0);
 }
@@ -62,7 +80,7 @@ function renderCart() {
             <div class="fw-semibold">${item.name}</div>
             <div class="text-muted small">${item.barcode}</div>
           </td>
-          <td class="text-end">KES ${formatMoney(item.unitPrice)}</td>
+          <td class="text-end">${currencyLabel()} ${formatMoney(item.unitPrice)}</td>
           <td class="text-end">
             <input
               class="form-control form-control-sm text-end"
@@ -73,7 +91,7 @@ function renderCart() {
               data-action="qty"
             />
           </td>
-          <td class="text-end">KES ${formatMoney(item.subtotal)}</td>
+          <td class="text-end">${currencyLabel()} ${formatMoney(item.subtotal)}</td>
           <td class="text-end">
             <button class="btn btn-sm btn-outline-danger" data-idx="${idx}" data-action="remove">X</button>
           </td>
@@ -103,6 +121,7 @@ function showLowStock(product) {
 }
 
 function upsertCartItem(product) {
+  clearScanError();
   showLowStock(product);
   const unitPrice = Number(product.selling_price);
   const existing = cart.find((x) => x.productId === product.id);
@@ -156,7 +175,8 @@ async function handleScannedBarcode(barcode) {
     const product = await lookupBarcode(barcode);
     upsertCartItem(product);
   } catch (err) {
-    alert(`Barcode ${barcode}: ${err.message}`);
+    showScanError(`Barcode ${barcode}: ${err.message}`);
+    document.getElementById("barcodeInput")?.focus();
   }
 }
 

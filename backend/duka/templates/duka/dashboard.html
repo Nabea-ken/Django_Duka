@@ -23,25 +23,17 @@
     </form>
   </div>
 
+  <div class="card stat-lead mb-3">
+    <div class="card-body">
+      <div class="text-muted small">Today's sales</div>
+      <div class="display-6 mb-0">{{ today_total|default_if_none:"0.00" }}</div>
+      <div class="text-muted small">{{ today_count }} receipt{{ today_count|pluralize }}</div>
+    </div>
+  </div>
+
   <div class="row g-3 mb-3">
-    <div class="col-md-3">
-      <div class="card shadow-sm">
-        <div class="card-body">
-          <div class="text-muted small">Today's sales (KES)</div>
-          <div class="h4 mb-0">{{ today_total|default_if_none:"0.00" }}</div>
-        </div>
-      </div>
-    </div>
-    <div class="col-md-3">
-      <div class="card shadow-sm">
-        <div class="card-body">
-          <div class="text-muted small">Today's receipts</div>
-          <div class="h4 mb-0">{{ today_count }}</div>
-        </div>
-      </div>
-    </div>
-    <div class="col-md-3">
-      <div class="card shadow-sm">
+    <div class="col-md-6">
+      <div class="card shadow-sm h-100">
         <div class="card-body">
           <div class="text-muted small">Range total</div>
           <div class="h4 mb-0">{{ range_total|default_if_none:"0.00" }}</div>
@@ -49,8 +41,8 @@
         </div>
       </div>
     </div>
-    <div class="col-md-3">
-      <div class="card shadow-sm">
+    <div class="col-md-6">
+      <div class="card shadow-sm h-100">
         <div class="card-body">
           <div class="text-muted small">Gross profit (range)</div>
           <div class="h4 mb-0">{{ gross_profit }}</div>

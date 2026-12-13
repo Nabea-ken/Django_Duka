@@ -24,18 +24,7 @@
             </div>
           </div>
 
-          <div class="alert alert-info py-2">
-            <div class="small">
-              <strong>USB scanner:</strong> click the barcode box then scan. Most scanners type digits then press Enter.
-            </div>
-            <div class="small">
-              <strong>Camera:</strong> click “Start Camera Scan” (allow camera permissions) and scan the barcode.
-            </div>
-          </div>
-
-          <div id="lowStockBanner" class="alert alert-warning py-2 d-none"></div>
-
-          <label class="form-label">Barcode input (USB scanner)</label>
+          <label class="form-label" for="barcodeInput">Barcode</label>
           <input
             id="barcodeInput"
             class="form-control form-control-lg"
@@ -43,6 +32,14 @@
             autocomplete="off"
             inputmode="numeric"
           />
+          <div id="scanError" class="text-danger small mt-1 d-none"></div>
+          <div id="lowStockBanner" class="alert alert-warning py-2 mt-2 d-none"></div>
+
+          <details class="small text-muted mt-2">
+            <summary>Scanner help</summary>
+            <div class="mt-1">USB scanners type the digits and press Enter. Keep this box focused.</div>
+            <div>Camera: use Start Camera Scan and allow the camera.</div>
+          </details>
           <div class="mt-3">
             <label class="form-label">Manual add (name or barcode search)</label>
             <div class="input-group">
@@ -83,7 +80,7 @@
             <div class="col-md-4">
               <label class="form-label small mb-1">Discount type</label>
               <select id="discountType" class="form-select form-select-sm">
-                <option value="amount">KES amount</option>
+                <option value="amount">{{ shop_settings.currency_label }} amount</option>
                 <option value="percent">Percent %</option>
               </select>
             </div>
@@ -95,7 +92,7 @@
               <div class="small text-muted">VAT: {{ shop_settings.vat_percent }}%</div>
               <div class="small">Discount: {{ shop_settings.currency_label }} <span id="discountPreview">0.00</span></div>
               <div class="small">VAT amount: {{ shop_settings.currency_label }} <span id="vatPreview">0.00</span></div>
-              <div class="h5 mb-0">Total: {{ shop_settings.currency_label }} <span id="cartTotal">0.00</span></div>
+              <div class="pos-total mb-0">Total: <span class="text-muted fw-normal fs-6">{{ shop_settings.currency_label }}</span> <span id="cartTotal">0.00</span></div>
             </div>
           </div>
         </div>
@@ -112,7 +109,7 @@
         </div>
       </div>
 
-      <div class="card shadow-sm">
+      <div class="card shadow-sm pos-paybar" id="posPaybar">
         <div class="card-body">
           <h3 class="h6">Payment</h3>
           <div class="mb-2">
@@ -171,6 +168,7 @@
       mpesaInitiateUrl: "{% url 'api_mpesa_initiate' %}",
       mpesaStatusUrlTemplate: "{% url 'api_mpesa_status' payment_id=0 %}".replace("/0/", "/{id}/"),
       vatPercent: {{ shop_settings.vat_percent }},
+      currencyLabel: "{{ shop_settings.currency_label|escapejs }}",
       mpesaEnabled: {{ mpesa_enabled|yesno:"true,false" }}
     };
   </script>

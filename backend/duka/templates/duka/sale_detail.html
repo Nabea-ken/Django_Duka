@@ -5,7 +5,7 @@
 {% block head %}
 <style>
   @media print {
-    nav, .no-print, .alert { display: none !important; }
+    nav, .no-print, .alert, .receipt-actions { display: none !important; }
     body { background: #fff !important; }
     main.container { max-width: 80mm; padding: 0; margin: 0; }
     .receipt-thermal {
@@ -35,16 +35,12 @@
     <div class="d-flex gap-2 flex-wrap">
       <a href="{% url 'sales_history' %}" class="btn btn-sm btn-outline-secondary">Back to sales</a>
       <button class="btn btn-sm btn-outline-primary" onclick="window.print()">Print</button>
-      {% if can_void %}
-        <form method="post" action="{% url 'sale_void' sale.id %}" onsubmit="return confirm('Void this sale and restore stock?');">
-          {% csrf_token %}
-          <button class="btn btn-sm btn-outline-danger" type="submit">Void sale</button>
-        </form>
-      {% endif %}
     </div>
   </div>
 
-  <div class="card shadow-sm receipt-thermal">
+  <div class="row g-3">
+    <div class="col-lg-7">
+      <div class="card shadow-sm receipt-thermal">
     <div class="card-body">
       <div class="text-center mb-2">
         <div class="fw-bold">{{ shop.shop_name }}</div>
@@ -92,11 +88,24 @@
       {% if shop.receipt_footer %}
         <div class="text-center small mt-3">{{ shop.receipt_footer }}</div>
       {% endif %}
+      </div>
     </div>
-  </div>
-
-  {% if can_return %}
-    <div class="card shadow-sm mt-3 no-print">
+    </div>
+    <div class="col-lg-5 receipt-actions">
+      {% if can_void %}
+        <div class="card shadow-sm mb-3 no-print">
+          <div class="card-body">
+            <h2 class="h6">Void sale</h2>
+            <p class="small text-muted">Same-day void restores stock for the whole receipt.</p>
+            <form method="post" action="{% url 'sale_void' sale.id %}" onsubmit="return confirm('Void this sale and restore stock?');">
+              {% csrf_token %}
+              <button class="btn btn-sm btn-outline-danger" type="submit">Void sale</button>
+            </form>
+          </div>
+        </div>
+      {% endif %}
+      {% if can_return %}
+        <div class="card shadow-sm no-print">
       <div class="card-body">
         <h2 class="h6">Partial return</h2>
         <form method="post" action="{% url 'sale_return' sale.id %}">
@@ -137,7 +146,9 @@
         </form>
       </div>
     </div>
-  {% endif %}
+      {% endif %}
+    </div>
+  </div>
 {% endblock %}
 
 {% block scripts %}

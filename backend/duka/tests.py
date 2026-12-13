@@ -346,6 +346,34 @@ class DashboardActivityTests(BaseDukaTestCase):
         self.assertContains(res, "stock1")
 
 
+class SalesHistoryFilterTests(BaseDukaTestCase):
+    def test_date_filter_excludes_older_sale(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        old = create_sale_from_cart(
+            user=self.cashier,
+            items=[{"product_id": self.product.id, "qty": 1}],
+            payment_method="cash",
+            amount_paid=Decimal("50.00"),
+        )
+        recent = create_sale_from_cart(
+            user=self.cashier,
+            items=[{"product_id": self.product.id, "qty": 1}],
+            payment_method="cash",
+            amount_paid=Decimal("50.00"),
+        )
+        models.Sale.objects.filter(pk=old.pk).update(created_at=timezone.now() - timedelta(days=40))
+        self.client.login(username="owner", password="pass12345")
+        today = timezone.localdate().isoformat()
+        res = self.client.get(reverse("sales_history"), {"start": today, "end": today})
+        self.assertEqual(res.status_code, 200)
+        self.assertNotContains(res, old.receipt_number)
+        self.assertContains(res, recent.receipt_number)
+        self.assertEqual(res.context["page_obj"].paginator.per_page, 50)
+
+
 class StockUiTests(BaseDukaTestCase):
     def test_stock_receive(self):
         self.client.login(username="stock1", password="pass12345")
